@@ -82,7 +82,7 @@ make_sandbox() {
     "$sb/$repo_rel/flake.nix"
 
   # The switch is also where the git identity becomes readable: nix-darwin
-  # applies home.nix's programs.git, and that file's `include` is the only
+  # applies modules/shell.nix's programs.git, and that file's `include` is the only
   # thing that pulls ~/.gitconfig.local into git's view. Reproduce exactly that
   # part here, so the post-switch report sees what it would see on a real
   # machine and not an identity no include had reached yet. `sudo` covers both
@@ -449,8 +449,10 @@ test_identity_written_to_gitconfig_local() {
     || fail "the git email was not written to ~/.gitconfig.local"
   # The whole point: the identity must never land in the tracked config, in any
   # spelling - so compare the whole file against the pristine tracked one.
-  cmp -s "$sb/repo/home.nix" "$ROOT/home.nix" \
-    || fail "bootstrap modified the tracked home.nix while setting the git identity"
+  for f in home.nix modules/shell.nix; do
+    cmp -s "$sb/repo/$f" "$ROOT/$f" \
+      || fail "bootstrap modified the tracked $f while setting the git identity"
+  done
 
   pass "identity: a new name and email are written to ~/.gitconfig.local"
 }
@@ -684,7 +686,7 @@ GITCONFIG
 # --- the identity report after the switch -------------------------------------
 #
 # Both scripts ask the same question through lib/git-identity.sh, and only after
-# the switch: the switch is what installs home.nix's include of
+# the switch: the switch is what installs modules/shell.nix's include of
 # ~/.gitconfig.local, so any earlier answer describes a machine that no longer
 # exists by the time the script ends. The sandbox's sudo shim installs that
 # include, exactly as nix-darwin would.

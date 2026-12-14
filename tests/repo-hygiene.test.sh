@@ -17,9 +17,9 @@ dotfiles_test_parse_args "$@"
 
 # --- machine-local paths in the linked Claude settings -------------------------
 #
-# home.nix links ~/.claude/settings.json at this file with mkOutOfStoreSymlink,
-# so any tool that installs a Claude hook writes it straight into the working
-# tree, often with an absolute path such as `/Users/<name>/.claude/hooks/...`.
+# On the MacBook, modules/shell.nix links ~/.claude/settings.json at this file
+# with mkOutOfStoreSymlink, so any tool that installs a Claude hook writes it
+# straight into the working tree, often with an absolute path such as `/Users/<name>/.claude/hooks/...`.
 # Committing such a write is the hazard. It would bake one machine's home directory
 # into a public repo whose only personalization knob is the `user` variable in
 # flake.nix, leak that username, and point every other machine at a script this

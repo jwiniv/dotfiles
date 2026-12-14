@@ -10,7 +10,7 @@
     nix-homebrew.url = "github:zhaofengli/nix-homebrew";
   };
 
-  outputs = { nix-darwin, nix-homebrew, home-manager, ... }:
+  outputs = { self, nix-darwin, nix-homebrew, home-manager, ... }:
     let
       user = "jwiv";
       # Machine name. bootstrap.sh can rewrite this line for you.
@@ -19,15 +19,45 @@
       hostName = "mbp";
     in
     {
+      # The shell and tools every Mac shares (modules/shell.nix), for another
+      # flake to import at a revision it locks. Neither names a user: the
+      # importing config says whose home they go in. README.md, "Sharing the
+      # shell with another Mac", covers what is in them and what is not.
+      #
+      # homeModules.shell is the Home Manager module itself, for a flake that
+      # already runs Home Manager.
+      homeModules.shell = ./modules/shell.nix;
+
+      # darwinModules.shell is the same module for a nix-darwin flake: it brings
+      # in this flake's Home Manager and applies the module to the account named
+      # by `dotfiles.shell.user`, whose home folder Home Manager reads from
+      # users.users - /Users/<name> unless the importing config says otherwise.
+      darwinModules.shell = { config, lib, ... }:
+        let user = config.dotfiles.shell.user; in {
+          imports = [ home-manager.darwinModules.home-manager ];
+          options.dotfiles.shell.user = lib.mkOption {
+            type = lib.types.str;
+            example = "admin";
+            description = "The account whose home folder gets the shared shell.";
+          };
+          config = {
+            users.users.${user}.home = lib.mkDefault "/Users/${user}";
+            home-manager = {
+              useGlobalPkgs = true;
+              useUserPackages = true;
+              users.${user}.imports = [ self.homeModules.shell ];
+            };
+          };
+        };
+
       darwinConfigurations."mac" = nix-darwin.lib.darwinSystem {
         specialArgs = { inherit user hostName; };
         modules = [
           ./configuration-darwin.nix
           nix-homebrew.darwinModules.nix-homebrew
-          home-manager.darwinModules.home-manager
+          self.darwinModules.shell
           {
-            home-manager.useGlobalPkgs = true;
-            home-manager.useUserPackages = true;
+            dotfiles.shell.user = user;
             home-manager.extraSpecialArgs = { inherit user; };
             home-manager.users.${user} = import ./home.nix;
           }

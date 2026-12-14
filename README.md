@@ -16,14 +16,20 @@ If you find a bug, please open a GitHub Issue using the bug report template.
 
 ## What you get
 
-Running the switch builds:
+Running the switch builds two parts. The first is the shared shell, `modules/shell.nix`, which
+another Mac can import too - see "Sharing the shell with another Mac" below:
 
-- Nix user packages (ripgrep, fd, fzf, jq, lazygit, Neovim, Node, Python, Hack Nerd Font)
+- Nix user packages (ripgrep, fd, fzf, jq, lazygit, Neovim, Node, Python)
 - Agent CLIs from npm (`gh-axi`, `chrome-devtools-axi`, `lavish-axi`, `tasks-axi`, `quota-axi`, `gnhf`, `backpass`, `acpx`), pinned and installed into `~/.npm-global`
 - Shell (zsh, aliases, and a one-line powerline starship prompt in the terminal theme's colors, with command arguments highlighted in cyan)
 - Editor (Neovim config with the rose-pine moon theme)
-- Terminal (Ghostty config with the built-in Ghostty Default Style Dark theme and Ghostty's default font)
+- Git config without an identity: the include of the untracked `~/.gitconfig.local`, the global ignores, and gh's credential helper
 - Agent configs (Claude, Codex, opencode all share one AGENTS.md, and each gets the axi `SessionStart` hooks; Claude and Codex also get the Rex one)
+
+The second is what only this MacBook has, from `home.nix` and `configuration-darwin.nix`:
+
+- The Hack Nerd Font, and `mas` for the App Store app below
+- Terminal (Ghostty config with the built-in Ghostty Default Style Dark theme and Ghostty's default font)
 - SSH client config (the 1Password SSH agent, the Tailscale SSH hosts by MagicDNS name, and a per-machine key for GitHub and `win-pc`, with private hosts kept in an untracked `~/.ssh/config.local`; agent forwarding is off)
 - Git commit signing through 1Password with the per-machine key, only in the repos you list
 - macOS system settings (dark mode, key repeat, dock, Finder, trackpad, and no automatic macOS upgrades)
@@ -83,7 +89,7 @@ has the steps for a new Mac, and
 [Choosing Which Repos Are Signed](HOW-TO.md#choosing-which-repos-are-signed) how to change the
 list.
 
-`home.nix` also declares gh's git credential helper for `github.com` and `gist.github.com`.
+`modules/shell.nix` also declares gh's git credential helper for `github.com` and `gist.github.com`.
 `gh auth login` would normally write it into the global git config, but here that file is a
 read-only link into the Nix store, so without the declaration HTTPS pushes on a fresh Mac would
 have no credentials.
@@ -145,9 +151,9 @@ Removing a cask can also move its data to the Trash, so copy anything you need o
 
 **Heads-up:**
 
-- `home/AGENTS.md` is my personal agent policy, and `home.nix` installs it for Claude, Codex, and opencode.
+- `home/AGENTS.md` is my personal agent policy, and `modules/shell.nix` installs it for Claude, Codex, and opencode.
   If you clone this repo, you'd silently inherit my agent instructions - edit or delete `home/AGENTS.md` if you don't want that.
-- The `cc` and `co` shell aliases in `home.nix` are high-agency shortcuts: `claude --dangerously-skip-permissions` and `codex --sandbox workspace-write --ask-for-approval on-request`.
+- The `cc` and `co` shell aliases in `modules/shell.nix` are high-agency shortcuts: `claude --dangerously-skip-permissions` and `codex --sandbox workspace-write --ask-for-approval on-request`.
   They're convenient for me, but know what they do before you use them.
 - `home/.claude/settings.json` registers `SessionStart` hooks that run `gh-axi`, `chrome-devtools-axi`, and `lavish-axi` on every Claude Code session.
   Those three tools generate their entries themselves via `<tool> setup hooks`; they are committed here so a fresh machine gets them without running anything.
@@ -188,10 +194,10 @@ files in your home directory, outside this repo:
 - `~/.zshrc.local` - work-specific environment variables and aliases. `programs.zsh.initContent`
   sources it.
 
-Both hooks are already wired into `home.nix`, so creating the files is all you need to do. The
+Both hooks are already wired into `modules/shell.nix`, so creating the files is all you need to do. The
 commands are in [Adding Work-Specific Configuration](HOW-TO.md#adding-work-specific-configuration-machines-you-administer).
 
-**Where your git identity lives:** `home.nix` sets no name or email of its own - it only pulls in `~/.gitconfig.local` through `programs.git.includes`, so that file is where your identity belongs, whether `bootstrap.sh` wrote it for you or you wrote a work one there yourself. One caveat on a machine that was used before: another config file can set the same key, and `user.name` and `user.email` are decided one at a time. `git config --show-origin --get user.email` names the file git is actually reading it from. After a switch that succeeded, each script reports the value and the file git names for each key, and each speaks at the moment it is useful; a switch that failed ends on that failure instead, so the last line is never git advice about a rebuild that did not happen. `bootstrap.sh` runs once, so it also speaks when either key resolves from a file other than `~/.gitconfig.local`. `rebuild.sh` runs on every switch, so it stays quiet about that deliberate setup and speaks only when git resolves one of the two keys to nothing - no identity at all, or just the half that is missing. Neither ever edits a file it did not write.
+**Where your git identity lives:** neither `home.nix` nor `modules/shell.nix` sets a name or email - `modules/shell.nix` only pulls in `~/.gitconfig.local` through `programs.git.includes`, so that file is where your identity belongs, whether `bootstrap.sh` wrote it for you or you wrote a work one there yourself. One caveat on a machine that was used before: another config file can set the same key, and `user.name` and `user.email` are decided one at a time. `git config --show-origin --get user.email` names the file git is actually reading it from. After a switch that succeeded, each script reports the value and the file git names for each key, and each speaks at the moment it is useful; a switch that failed ends on that failure instead, so the last line is never git advice about a rebuild that did not happen. `bootstrap.sh` runs once, so it also speaks when either key resolves from a file other than `~/.gitconfig.local`. `rebuild.sh` runs on every switch, so it stays quiet about that deliberate setup and speaks only when git resolves one of the two keys to nothing - no identity at all, or just the half that is missing. Neither ever edits a file it did not write.
 
 **Why this disrupts nothing.** Both hooks are guarded: the `[[ -f ~/.zshrc.local ]]` test in
 `programs.zsh.initContent` checks the file exists before sourcing it, and git ignores a missing
@@ -203,12 +209,13 @@ and nothing to conflict when you `git pull` shared updates.
 ## Repo tour
 
 - `HOW-TO.md` - the step-by-step companion to this file: setup, updating a machine, customising, troubleshooting.
-- `flake.nix` - the entry point. Declares the single `mac` nix-darwin configuration.
+- `flake.nix` - the entry point. Declares the single `mac` nix-darwin configuration, and exports the shared shell as `homeModules.shell` and `darwinModules.shell`.
 - `configuration-darwin.nix` - system-level config: macOS defaults, Homebrew.
-- `home.nix` - user-level config: shell, packages, prompt, symlinks, and the pinned npm agent CLIs.
+- `modules/shell.nix` - the shared shell: zsh, prompt, packages, Neovim, git, agent configs, and the pinned npm agent CLIs.
+- `home.nix` - this MacBook's own user-level config: 1Password commit signing, the SSH and Ghostty links, fonts, and where the checkout is.
 - `bootstrap.sh` - one-time setup: installs Nix, symlinks the repo, checks username, sets the machine name and git identity, and runs the first build.
 - `rebuild.sh` - applies changes after the first switch, with `darwin-rebuild switch`.
-- `lib/` - shell helpers shared by the setup scripts and the `home.nix` activation.
+- `lib/` - shell helpers shared by the setup scripts and the `modules/shell.nix` activation.
 - `home/` - the actual config files that get symlinked into place.
 - `tests/` - the behaviour tests. Run them with `./tests/run.sh`, or
   `./tests/run.sh --strict` to fail on any check that had to be skipped.
@@ -218,9 +225,59 @@ and nothing to conflict when you `git pull` shared updates.
 ## How the symlinks work
 
 The files under `home/` are the real files - editing them here is editing your live config, no rebuild needed to see the change in your editor.
-`home.nix` uses `mkOutOfStoreSymlink` to point paths like `~/.config/nvim` straight at `home/.config/nvim` in this repo, so the two never drift out of sync.
-`~/.ssh/config` is linked the same way from `home/.ssh/config`; keys and `known_hosts` stay local.
+`home.nix` tells `modules/shell.nix` where the checkout is (`~/.dotfiles`), and it then uses `mkOutOfStoreSymlink` to point paths like `~/.config/nvim` straight at `home/.config/nvim` in this repo, so the two never drift out of sync.
+`~/.ssh/config` is linked the same way from `home/.ssh/config` by `home.nix`; keys and `known_hosts` stay local.
+A Mac that imports the shared shell without a checkout gets these files from the revision it locked instead; see "Sharing the shell with another Mac".
 You only run `./rebuild.sh` when you change something that isn't just a symlinked file, like a package list.
+
+## Sharing the shell with another Mac
+
+The shell, editor, command-line tools and agent setup live in one file, `modules/shell.nix`, so
+another Mac can run the same shell without keeping a copy of its own. `flake.nix` exports it in two
+forms:
+
+- `homeModules.shell` - the Home Manager module itself, for a flake that already runs Home Manager.
+- `darwinModules.shell` - for a nix-darwin flake without Home Manager. It brings in this flake's
+  Home Manager, with `useGlobalPkgs` and `useUserPackages` as here, and applies the module to the
+  account named by its `dotfiles.shell.user` option.
+
+The MacBook's own `mac` configuration imports `darwinModules.shell` too, so there is one source: a
+change to `modules/shell.nix` reaches the MacBook on its next `./rebuild.sh`, and another Mac when
+that Mac's flake moves its lock on this repo to the new revision.
+
+**What is shared, and what is not.** The shared shell is the first list under "What you get".
+Everything in the second list stays with the MacBook: the 1Password SSH agent and SSH client config,
+commit signing through 1Password, Ghostty and the fonts, the Homebrew and App Store apps, the Dock,
+the macOS settings and the firewall. Neither output names a user or a home folder - every path comes
+from the importing account's home - and neither carries a host name or anything secret.
+
+**Files without a checkout.** On the MacBook the config files under `home/` are links into the
+checkout, because `home.nix` sets `dotfiles.shell.checkout` to `~/.dotfiles`. A Mac that imports the
+module leaves that option unset, and gets the files from the revision its own flake locked, as
+read-only links into the Nix store: it needs no clone, and cannot drift from that revision. Two files
+are the exception, because a program rewrites them. lazy.nvim writes `lazy-lock.json` after every
+plugin install and fails with `Permission denied` on a read-only one, and Claude Code writes its own
+`~/.claude/settings.json`. For those two, each switch puts a writable copy of the pinned file in
+place. A change made to one lasts until the next switch, and the version a switch replaces is kept
+beside it as `<file>.dotfiles-backup`. A Mac that does keep a clone can set `dotfiles.shell.checkout`
+to it and get the MacBook's edit-in-place links instead.
+
+**Same versions.** With `useGlobalPkgs`, the packages come from the importing flake's nixpkgs, not
+this one. A Mac that should match the MacBook exactly therefore makes its `nixpkgs` and `nix-darwin`
+inputs follow this flake's. One on a different nixpkgs still builds, but gets other versions of every
+package, and Home Manager warns that its release does not match that nixpkgs.
+
+**What the importing Mac provides.** The shared shell relies on a few things it does not install,
+exactly as the MacBook gets them from elsewhere:
+
+- `gh` at `/opt/homebrew/bin/gh`, which the git credential helper names and `gh-axi` drives; the
+  MacBook installs it as a Homebrew brew in `configuration-darwin.nix`.
+- The agent apps the `cc` and `co` aliases run, `claude` and `codex`.
+- `no-mistakes`, the one-time manual install described under "Agent toolchain".
+- A git identity in `~/.gitconfig.local`.
+
+[Importing the Shared Shell on Another Mac](HOW-TO.md#importing-the-shared-shell-on-another-mac) has
+the lines to add to that Mac's flake, and how to move it to a newer revision.
 
 ## Agent toolchain
 
@@ -230,7 +287,7 @@ All but `no-mistakes` are declared here, because `homebrew.onActivation.cleanup 
 Homebrew package this repo doesn't list, and Node installed through Homebrew would take the
 npm globals underneath it down with it.
 
-**Node comes from nixpkgs, not Homebrew.** `home.nix` lists `nodejs_26` in `home.packages`,
+**Node comes from nixpkgs, not Homebrew.** `modules/shell.nix` lists `nodejs_26` in `home.packages`,
 so the version is pinned by `flake.lock` and the zap can never reach it. That choice has a
 second effect worth knowing about: a Nix-provided node's default `npm prefix -g` is its own
 read-only store path, so this config sets `NPM_CONFIG_PREFIX=~/.npm-global` instead. Global
@@ -239,8 +296,8 @@ what puts them permanently out of the zap's reach. Nothing about `cleanup = "zap
 weakened; the toolchain simply stops living in the tree it manages.
 
 **The eight npm CLIs are pinned.** They aren't in nixpkgs, so a Home Manager activation step in
-`home.nix` installs each one at an exact version into `~/.npm-global`. The versions are the
-`npmGlobals` attribute set in `home.nix`; to move one, edit the version and rebuild -
+`modules/shell.nix` installs each one at an exact version into `~/.npm-global`. The versions are the
+`npmGlobals` attribute set in `modules/shell.nix`; to move one, edit the version and rebuild -
 [Bumping or Adding a Pinned npm Agent CLI](HOW-TO.md#bumping-or-adding-a-pinned-npm-agent-cli)
 has the steps.
 Pinning is deliberate. Unpinned, a routine rebuild could silently change a tool's behaviour
@@ -252,7 +309,7 @@ network, it prints a warning and the switch continues rather than aborting.
 
 Three of the npm CLIs are not axi tools:
 
-- `gnhf` loops a coding agent unattended, typically overnight, committing small changes as it goes; the package also ships an agent skill, which `home.nix` links into `~/.claude/skills/gnhf` so Claude Code can start and watch runs, and which follows the gnhf pin. Always run it with `--max-tokens` or `--max-run-time` so an unattended loop has a budget.
+- `gnhf` loops a coding agent unattended, typically overnight, committing small changes as it goes; the package also ships an agent skill, which `modules/shell.nix` links into `~/.claude/skills/gnhf` so Claude Code can start and watch runs, and which follows the gnhf pin. Always run it with `--max-tokens` or `--max-run-time` so an unattended loop has a budget.
 - `backpass` reads past agent transcripts and proposes edits to `AGENTS.md`, `CLAUDE.md` and skills, which you approve one at a time in `lavish-axi`.
 - `acpx` is the third-party (openclaw) Agent Client Protocol client `backpass` makes its model calls through. Both run on the agent subscription you are already signed in to, not an API key.
 
@@ -277,7 +334,7 @@ step, which is the only part that wanted `sudo`. `PATH` already covers it.
 
 ### `NODE_EXTRA_CA_CERTS`
 
-`home.nix` sets `NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt`, the CA bundle
+`modules/shell.nix` sets `NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt`, the CA bundle
 nix-darwin already manages through `security.pki.installCACerts`.
 
 The Nix node doesn't need this: its OpenSSL finds that bundle on its own. It is here for every
@@ -312,7 +369,7 @@ Nothing retries a build that failed, which is the one way a plugin here can end 
 `lazy-lock.json` pins every plugin to an exact revision.
 Neovim uses the rose-pine moon theme.
 Ghostty uses its built-in Ghostty Default Style Dark theme and its default font, JetBrains Mono at 13 pt, which it bundles along with the Nerd Font symbols the prompt needs.
-The starship prompt in `home.nix` names ANSI colors instead of fixed values, so it follows the theme of whichever terminal shows it.
+The starship prompt in `modules/shell.nix` names ANSI colors instead of fixed values, so it follows the theme of whichever terminal shows it.
 Neovim keeps italics off and uses a transparent background so it matches the terminal setup.
 
 ## License

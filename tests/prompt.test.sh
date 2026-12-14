@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Behaviour tests for the shell's look: the starship prompt and the zsh syntax
-# highlighting home.nix configures.
+# highlighting modules/shell.nix configures.
 #
-# Nothing here reads home.nix as text. nix builds the real ~/.config/starship.toml
+# Nothing here reads modules/shell.nix as text. nix builds the real ~/.config/starship.toml
 # and ~/.zshrc Home Manager would install, plus the starship that config runs
 # with, so the checks see exactly what a terminal on the machine would.
 #
@@ -76,7 +76,7 @@ git clone -q "$REPO" "$DETACHED_REPO" 2>/dev/null || fail "git clone failed"
 git -C "$DETACHED_REPO" checkout -q --detach || fail "git checkout --detach failed"
 
 # Colors, as starship writes them: the SGR codes of the ANSI colors named in the
-# palette in home.nix. A segment's color is a background in the segment itself
+# palette in modules/shell.nix. A segment's color is a background in the segment itself
 # and a foreground in the arrow that leaves it.
 TEXT_FG=30             # black
 OS_BG=100 OS_FG=90     # OS segment, bright black

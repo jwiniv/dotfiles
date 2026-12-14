@@ -33,7 +33,7 @@ if [ -z "$DARWIN_REBUILD_BIN" ]; then
 fi
 
 # Not `exec sudo`: the identity report below has to run after the switch, which
-# is what installs home.nix's include of ~/.gitconfig.local. bootstrap.sh runs
+# is what installs modules/shell.nix's include of ~/.gitconfig.local. bootstrap.sh runs
 # once and never prompts again, so a machine set up before the identity left the
 # tracked config would otherwise lose it here without a word. The switch's own
 # exit status is kept and re-raised, so a report can neither fail a good rebuild

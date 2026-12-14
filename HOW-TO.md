@@ -1448,7 +1448,9 @@ nix build .#darwinConfigurations.machine.system
   `nix-darwin` that follow it
 - Builds the result; commit `flake.lock` and apply it with the switch, as in Step 3
 - A change made in place to `~/.claude/settings.json` or `~/.config/nvim/lazy-lock.json` is replaced
-  by the pinned copy on that switch; the replaced file stays beside it as `<file>.dotfiles-backup`
+  by the pinned copy on that switch; the replaced file stays beside it as `<file>.dotfiles-backup`,
+  overwriting any earlier backup. Only the most recently replaced version is kept, so put a change
+  made by hand into this repo, or copy it out of the backup, before the next switch
 
 ---
 

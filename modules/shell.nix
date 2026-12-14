@@ -315,10 +315,11 @@ in
 
       # After linkGeneration, which creates ~/.config/nvim and removes any link
       # an earlier generation left at these paths. A change made in place lasts
-      # until the next switch, which puts the pinned copy back; the file it
-      # replaces is kept beside it as <file>.dotfiles-backup, so a setting
-      # written there by hand, or a file that was there before the first
-      # switch, is never just lost.
+      # until the next switch, which puts the pinned copy back. The file it
+      # replaces is kept beside it as <file>.dotfiles-backup, overwriting any
+      # earlier backup, so only the most recently replaced version survives: a
+      # change made by hand belongs in this repo, or has to be copied out of
+      # the backup, before the next switch.
       home.activation.dotfilesWritableCopies = lib.hm.dag.entryAfter [ "linkGeneration" ] (
         lib.concatStrings (lib.mapAttrsToList (rel: src:
           let

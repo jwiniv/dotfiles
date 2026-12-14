@@ -259,7 +259,9 @@ are the exception, because a program rewrites them. lazy.nvim writes `lazy-lock.
 plugin install and fails with `Permission denied` on a read-only one, and Claude Code writes its own
 `~/.claude/settings.json`. For those two, each switch puts a writable copy of the pinned file in
 place. A change made to one lasts until the next switch, and the version a switch replaces is kept
-beside it as `<file>.dotfiles-backup`. A Mac that does keep a clone can set `dotfiles.shell.checkout`
+beside it as `<file>.dotfiles-backup`, overwriting any earlier backup. Only the most recently replaced
+version is kept, so a change made by hand belongs in this repo, or has to be copied out of the backup,
+before the next switch. A Mac that does keep a clone can set `dotfiles.shell.checkout`
 to it and get the MacBook's edit-in-place links instead.
 
 **Same versions.** With `useGlobalPkgs`, the packages come from the importing flake's nixpkgs, not

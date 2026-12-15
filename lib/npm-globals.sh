@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # lib/npm-globals.sh - install the pinned agent CLIs that are not in nixpkgs.
 #
-# Called by `home.activation.agentNpmCLIs` in home.nix on every switch. It used
+# Called by `home.activation.agentNpmCLIs` in modules/shell.nix on every switch. It used
 # to be a Nix string inlined there, which meant the most intricate logic in the
 # repo - the one step that runs on every single rebuild - could not be executed
 # by a test. It lives here for the same reason lib/dotfiles-link.sh does.
@@ -9,7 +9,7 @@
 #   npm-globals.sh <node-bin-dir> <npm-prefix> <name@version>...
 #
 # The pinned versions are arguments, never baked in here: `npmGlobals` in
-# home.nix stays the single source of truth for what is pinned.
+# modules/shell.nix stays the single source of truth for what is pinned.
 #
 # Contract, which tests/npm-globals.test.sh pins down:
 #   - a spec whose installed version already matches is skipped, so a rebuild

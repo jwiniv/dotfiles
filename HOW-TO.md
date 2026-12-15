@@ -8,9 +8,10 @@ This guide walks you through setting up your development environment using this 
 2. [Migrating From an Existing Mac](#migrating-from-an-existing-mac)
 3. [Daily Workflow](#daily-workflow)
 4. [Customizing Your Setup](#customizing-your-setup)
-5. [Troubleshooting](#troubleshooting)
-6. [Summary](#summary)
-7. [Quick Reference: What's Where](#quick-reference-whats-where)
+5. [Importing the Shared Shell on Another Mac](#importing-the-shared-shell-on-another-mac)
+6. [Troubleshooting](#troubleshooting)
+7. [Summary](#summary)
+8. [Quick Reference: What's Where](#quick-reference-whats-where)
 
 ---
 
@@ -170,7 +171,7 @@ gh-axi --version
 ```
 
 **Expected output:** a path under `/etc/profiles/per-user/` or `~/.nix-profile` for `node`
-(not `/opt/homebrew/bin/node`), and the version pinned in `home.nix` for `gh-axi`.
+(not `/opt/homebrew/bin/node`), and the version pinned in `modules/shell.nix` for `gh-axi`.
 If `which node` points into `/opt/homebrew`, a leftover Homebrew Node is shadowing the Nix
 one; see "Migrating a machine that already had Homebrew Node" in README.md.
 
@@ -190,7 +191,7 @@ Mac ignore pings and probes from the network.
 
 ### Step 5: Verify the Git Identity
 
-Nothing in this repo sets a git name or email. `bootstrap.sh` step 5 prompts for yours and writes it to the untracked `~/.gitconfig.local`, which `home.nix` pulls in through `programs.git.includes`. If you skipped that prompt, nothing in this config sets an identity.
+Nothing in this repo sets a git name or email. `bootstrap.sh` step 5 prompts for yours and writes it to the untracked `~/.gitconfig.local`, which `modules/shell.nix` pulls in through `programs.git.includes`. If you skipped that prompt, nothing in this config sets an identity.
 
 Check what you actually have after the switch:
 
@@ -433,7 +434,7 @@ Answer its questions:
 3. If it asks **Authenticate Git with your GitHub credentials?**, choose **Yes**. That makes
    `gh auth git-credential` git's credential helper, so `git push` and `git pull` over HTTPS
    never ask for a token. On a Mac set up from this repo it usually skips the question: gh does
-   not ask when it finds itself already set as the helper, and `home.nix` declares it, as
+   not ask when it finds itself already set as the helper, and `modules/shell.nix` declares it, as
    README.md explains.
 4. **How would you like to authenticate GitHub CLI?** Choose **Login with a web browser**.
 5. gh prints a one-time code such as `ABCD-1234`. Press Enter, paste the code in the browser
@@ -461,7 +462,7 @@ gh config set git_protocol https
 
 Elsewhere you may see `gh auth setup-git` as the second half of that switch. It writes the
 credential helper into the global git config, which here is a read-only link into the Nix store,
-and `home.nix` already declares the same helper, so it is not needed.
+and `modules/shell.nix` already declares the same helper, so it is not needed.
 
 Check it:
 
@@ -718,8 +719,8 @@ old Mac working until the new one has covered your daily work for a few days.
    ```bash
    git -C ~/dotfiles status
    ```
-2. List what is installed, and add anything you want to keep to `configuration-darwin.nix` or
-   `home.nix` first. Anything not declared there does not exist on the new Mac:
+2. List what is installed, and add anything you want to keep to `configuration-darwin.nix`,
+   `home.nix` or `modules/shell.nix` first. Anything not declared there does not exist on the new Mac:
 
    ```bash
    brew leaves
@@ -912,7 +913,7 @@ mv ~/.ssh/config ~/.ssh/config.bak
 
 `mv` reports `No such file or directory` for a path the machine never had - nothing to move
 there. Copy anything you want to keep from the `.bak` copies into the tracked files under `home/`
-(or into `ignores` in `home.nix`), then delete them.
+(or into `ignores` in `modules/shell.nix`), then delete them.
 
 **One-time cleanup after the rebuild that removes Herdr**
 
@@ -926,7 +927,7 @@ rm -rf ~/.dotfiles/home/.config/herdr
 **Which pulled changes need `./rebuild.sh`**
 
 Files under `home/` are symlinked into place, so a pull updates your live config the moment it
-lands - no rebuild involved. Everything else - `home.nix`, `configuration-darwin.nix`,
+lands - no rebuild involved. Everything else - `home.nix`, `modules/shell.nix`, `configuration-darwin.nix`,
 `flake.nix`, `flake.lock`, package lists, macOS defaults, the pinned npm CLI versions - only
 takes effect after the switch. See "How the symlinks work" in README.md for why. A rebuild that
 had nothing to do is cheap and harmless, so when you are unsure, just run it.
@@ -953,7 +954,7 @@ is the generation now active.
 If the pull moved a pinned npm CLI, the installed copies should match the pins:
 
 ```bash
-sed -n '/npmGlobals = {/,/};/p' ~/.dotfiles/home.nix
+sed -n '/npmGlobals = {/,/};/p' ~/.dotfiles/modules/shell.nix
 npm ls -g --depth=0
 ```
 
@@ -980,14 +981,14 @@ nano ~/.dotfiles/home/.config/nvim/init.lua
 Or edit shell aliases:
 
 ```bash
-nano ~/.dotfiles/home.nix
+nano ~/.dotfiles/modules/shell.nix
 ```
 
 Find the `shellAliases` section and add/modify as needed.
 
 ### Applying Changes
 
-After editing config files that aren't symlinked (like `flake.nix`, `home.nix`, or package lists), rebuild:
+After editing config files that aren't symlinked (like `flake.nix`, `home.nix`, `modules/shell.nix`, or package lists), rebuild:
 
 ```bash
 cd ~/.dotfiles
@@ -1020,10 +1021,12 @@ nix build .#darwinConfigurations.mac.system --dry-run
 
 ### Adding a New Package
 
-Edit `home.nix`:
+A command-line tool every Mac that shares the shell should have goes in `modules/shell.nix`; one
+only this MacBook needs (a font, a tool for a MacBook-only app) goes in `home.nix`. README.md,
+"Sharing the shell with another Mac", says which is which. For a shared one:
 
 ```bash
-nano ~/.dotfiles/home.nix
+nano ~/.dotfiles/modules/shell.nix
 ```
 
 Find the `home.packages` attribute and add your package:
@@ -1069,7 +1072,7 @@ git config --file ~/.gitconfig.local user.email "your@email.com"
 
 **What it does:**
 - Sets your git name and email in the untracked `~/.gitconfig.local`
-- Takes effect at once - `home.nix` already includes that file, so no rebuild is needed
+- Takes effect at once - `modules/shell.nix` already includes that file, so no rebuild is needed
 - Keeps your identity out of a repo that gets cloned and forked
 
 ### Choosing Which Repos Are Signed
@@ -1109,7 +1112,7 @@ git -C ~/code/myproject config --get commit.gpgsign
 
 ### Adding Shell Aliases
 
-Edit `home.nix` and find the `programs.zsh.shellAliases` attribute:
+Edit `modules/shell.nix` and find the `programs.zsh.shellAliases` attribute:
 
 ```nix
 shellAliases = {
@@ -1221,9 +1224,9 @@ nix flake update nix-homebrew
 ### Bumping or Adding a Pinned npm Agent CLI
 
 The agent CLIs (`gh-axi`, `chrome-devtools-axi`, `lavish-axi`, `tasks-axi`, `quota-axi`, `gnhf`, `backpass`, `acpx`) are not
-in Nixpkgs, so `home.nix` pins them by version and installs them into `~/.npm-global`.
+in Nixpkgs, so `modules/shell.nix` pins them by version and installs them into `~/.npm-global`.
 
-Edit `home.nix` and find the `npmGlobals` attribute set near the top. It maps a package name to
+Edit `modules/shell.nix` and find the `npmGlobals` attribute set near the top. It maps a package name to
 an exact version, one line each:
 
 ```nix
@@ -1254,11 +1257,11 @@ cd ~/.dotfiles
 - Leaves the existing copy in place and prints a warning if an install fails
 
 Do NOT use `npm install -g` by hand to change one of these. The next `./rebuild.sh` will put
-the pinned version back, which is the point of pinning. Change `home.nix` instead.
+the pinned version back, which is the point of pinning. Change `modules/shell.nix` instead.
 
 ### Using Python
 
-`home.packages` in `home.nix` installs `python3` from nixpkgs, so its version follows the
+`home.packages` in `modules/shell.nix` installs `python3` from nixpkgs, so its version follows the
 pinned nixpkgs in `flake.lock` and moves with the normal flake update and `./rebuild.sh`. Its
 directory, `/etc/profiles/per-user/$USER/bin`, sits behind Homebrew and ahead of `/usr/local/bin`
 and Apple's `/usr/bin` on `PATH`.
@@ -1328,7 +1331,7 @@ git config --file ~/.gitconfig.local user.email "work@company.com"
 **What it does:**
 - Sets the work identity in the local git config file, creating it if it isn't there
 - Changes only those two keys, so anything else you keep in that file survives - unlike a `cat >` heredoc, which would replace the whole file
-- `programs.git.includes` in `home.nix` pulls it in, and `home.nix` sets no identity of its own; `git config --show-origin --get user.email` names the file git actually reads the identity from
+- `programs.git.includes` in `modules/shell.nix` pulls it in, and neither it nor `home.nix` sets an identity of its own; `git config --show-origin --get user.email` names the file git actually reads the identity from
 - Not tracked by git (stays private to your machine)
 
 Similarly, create `~/.zshrc.local` for work-specific environment variables:
@@ -1347,7 +1350,107 @@ EOF
 
 Both `.local` files are in `.gitignore` and won't be committed to the repo.
 
-No further wiring is needed: `home.nix` already sources `~/.zshrc.local` from `programs.zsh.initContent` and pulls in `~/.gitconfig.local` through `programs.git.includes`. `home.nix` sets no name or email itself, so `~/.gitconfig.local` is where a work machine's identity goes, and git simply has none when neither that file nor a leftover `~/.gitconfig` supplies one.
+No further wiring is needed: `modules/shell.nix` already sources `~/.zshrc.local` from `programs.zsh.initContent` and pulls in `~/.gitconfig.local` through `programs.git.includes`. Neither it nor `home.nix` sets a name or email, so `~/.gitconfig.local` is where a work machine's identity goes, and git simply has none when neither that file nor a leftover `~/.gitconfig` supplies one.
+
+---
+
+## Importing the Shared Shell on Another Mac
+
+These steps run on the other Mac, in the folder holding its own nix-darwin flake - not in this
+repo. What the shared shell holds, what it leaves to the MacBook, and why the two files lazy.nvim
+and Claude Code rewrite are copied rather than linked are in README.md, "Sharing the shell with
+another Mac".
+
+### Step 1: Add This Repo as an Input
+
+In that flake's `flake.nix`, add this repo and make `nixpkgs` and `nix-darwin` follow it:
+
+```nix
+inputs = {
+  dotfiles.url = "github:jwiniv/dotfiles";
+  nixpkgs.follows = "dotfiles/nixpkgs";
+  nix-darwin.follows = "dotfiles/nix-darwin";
+};
+```
+
+**What it does:**
+- `flake.lock` records the exact commit of this repo the Mac builds from, so it moves only when you
+  move it (Step 4). To name the commit in `flake.nix` itself, write it after the repo:
+  `github:jwiniv/dotfiles/<commit>`
+- The two `follows` lines give the Mac the same nixpkgs and nix-darwin as the MacBook, so every
+  package is the same version on both. Leave them out and the build still works, with the Mac's own
+  versions and a Home Manager warning that its release does not match that nixpkgs
+- A flake that already has `nixpkgs` and `nix-darwin` inputs replaces their `url` lines with these
+  `follows` lines
+
+### Step 2: Import the Module
+
+Add `dotfiles` to the arguments of `outputs`, then `dotfiles.darwinModules.shell` and two settings
+to the `modules` of the machine's configuration:
+
+```nix
+outputs = { nix-darwin, dotfiles, ... }: {
+  darwinConfigurations.machine = nix-darwin.lib.darwinSystem {
+    modules = [
+      ./machine.nix                  # the modules the flake already has
+      dotfiles.darwinModules.shell
+      {
+        dotfiles.shell.user = "admin";
+        home-manager.users.admin.home.stateVersion = "26.05";
+      }
+    ];
+  };
+};
+```
+
+**What it does:**
+- `dotfiles.shell.user` is the account whose home folder gets the shell. Use the Mac's own admin
+  account name in both places. Its home folder is taken to be `/Users/<name>` unless the config
+  sets `users.users.<name>.home` to something else
+- `home.stateVersion` is the Home Manager release the account starts on. Set it once, to the release
+  current when the Mac is first set up, and leave it there
+- A flake that already runs Home Manager imports the plain module instead, and skips
+  `dotfiles.shell.user`:
+  `home-manager.users.admin.imports = [ dotfiles.homeModules.shell ];`
+- A Mac that keeps a clone of this repo can add
+  `home-manager.users.admin.dotfiles.shell.checkout = "/Users/admin/.dotfiles";` to get edit-in-place
+  links into it, as the MacBook has. Without it, the files come from the locked commit
+
+### Step 3: Build, Then Apply
+
+Build first, without applying anything:
+
+```bash
+nix build .#darwinConfigurations.machine.system
+```
+
+**What it does:**
+- Fetches this repo at the locked commit, writes `flake.lock` the first time, and builds the whole
+  system, so a mistake shows up here rather than halfway through a switch
+- Applies nothing; apply with that flake's own switch command once the build passes
+
+After the first switch, the shell needs the same few things the MacBook gets from elsewhere: `gh`
+from Homebrew at `/opt/homebrew/bin/gh`, a git identity in `~/.gitconfig.local`
+([Setting the Git Identity](#setting-the-git-identity)), and the one-time `no-mistakes` install from
+README.md, "Agent toolchain". Open a new terminal, or run `exec zsh`, to get the new shell.
+
+### Step 4: Move to a Newer Revision
+
+When the shell changes in this repo, move the other Mac to the new commit:
+
+```bash
+nix flake update dotfiles
+nix build .#darwinConfigurations.machine.system
+```
+
+**What it does:**
+- Moves the `dotfiles` entry in `flake.lock` to the newest commit, and with it the `nixpkgs` and
+  `nix-darwin` that follow it
+- Builds the result; commit `flake.lock` and apply it with the switch, as in Step 3
+- A change made in place to `~/.claude/settings.json` or `~/.config/nvim/lazy-lock.json` is replaced
+  by the pinned copy on that switch; the replaced file stays beside it as `<file>.dotfiles-backup`,
+  overwriting any earlier backup. Only the most recently replaced version is kept, so put a change
+  made by hand into this repo, or copy it out of the backup, before the next switch
 
 ---
 
@@ -1395,7 +1498,7 @@ sudo "$(command -v darwin-rebuild)" switch --flake ~/.dotfiles#mac --show-trace
 If you get an error about files not being tracked by Git during a build:
 
 ```bash
-git add configuration-darwin.nix home.nix
+git add configuration-darwin.nix home.nix modules/shell.nix
 git status
 ```
 
@@ -1420,7 +1523,7 @@ node -p "process.config.variables.node_shared_openssl"
 If `which node` is `/opt/homebrew/bin/node`, a leftover Homebrew Node is shadowing the Nix one,
 because Homebrew comes first on `PATH`. The next `./rebuild.sh` removes the Homebrew copy.
 
-`home.nix` sets `NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt` for exactly this case,
+`modules/shell.nix` sets `NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt` for exactly this case,
 so confirm it is exported in your shell:
 
 ```bash
@@ -1432,7 +1535,7 @@ up the current session variables.
 
 ### `git status` Shows Changes You Never Made
 
-`home.nix` links two tracked files under `~/.claude`: `settings.json` and `CLAUDE.md` (which
+`modules/shell.nix` links two tracked files under `~/.claude`: `settings.json` and `CLAUDE.md` (which
 points at `home/AGENTS.md`). It also links `~/.claude/skills/gnhf` into the installed gnhf npm
 package, which is outside this repo. Everything else in `~/.claude` - `hooks/`, `projects/`,
 `history.jsonl` - is ordinary local state that never reaches this repo. The linked files are
@@ -1530,7 +1633,8 @@ git pull
 
 **Key commands:**
 - `./rebuild.sh` - Apply configuration changes
-- `nano ~/.dotfiles/home.nix` - Edit home-manager config
+- `nano ~/.dotfiles/modules/shell.nix` - Edit the shared shell: packages, aliases, prompt, npm CLIs
+- `nano ~/.dotfiles/home.nix` - Edit this MacBook's own Home Manager config: commit signing, fonts, SSH and Ghostty links
 - `nano ~/.dotfiles/configuration-darwin.nix` - Edit macOS system settings and Homebrew packages
 - `nix search nixpkgs package-name` - Find a package to install
 - `npm view <cli> versions --json` - Check versions before bumping a pin in `npmGlobals`
@@ -1542,8 +1646,9 @@ git pull
 
 | File | Purpose |
 |------|---------|
-| `flake.nix` | Nix configuration entry point (the `mac` output) |
-| `home.nix` | User packages, shell, editor config |
+| `flake.nix` | Nix configuration entry point (the `mac` output, and the `homeModules.shell` and `darwinModules.shell` exports) |
+| `modules/shell.nix` | The shared shell: packages, zsh, prompt, editor, git, agent configs, npm CLIs |
+| `home.nix` | This MacBook's own user config: commit signing, fonts, SSH and Ghostty links |
 | `configuration-darwin.nix` | macOS system settings, Homebrew |
 | `bootstrap.sh` | First-time setup script |
 | `rebuild.sh` | Apply configuration changes |

@@ -1,7 +1,7 @@
 # Font: none set, so Ghostty uses its defaults: its bundled JetBrains Mono at
 # 13 pt, with its bundled Nerd Font symbols for the starship prompt's glyphs.
 
-# Theme: one of Ghostty's built-in themes. The starship prompt in home.nix
+# Theme: one of Ghostty's built-in themes. The starship prompt in modules/shell.nix
 # follows the terminal's theme, so it uses these colors too.
 theme = "Ghostty Default Style Dark"
 

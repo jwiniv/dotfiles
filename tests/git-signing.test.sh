@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Behaviour tests for the git config home.nix generates: commit signing per
-# folder, and gh's credential helper.
+# Behaviour tests for the git config home.nix and modules/shell.nix generate:
+# commit signing per folder, and gh's credential helper.
 #
-# Nothing here reads home.nix as text. nix builds the real ~/.config/git/config
+# Nothing here reads either file as text. nix builds the real ~/.config/git/config
 # Home Manager would install - include files and all - and real git runs
 # against it from a sandboxed HOME, so the checks see exactly what a commit on
 # the machine would. The 1Password signer is swapped for a stand-in that logs

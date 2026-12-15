@@ -87,7 +87,7 @@ echo "    nix-darwin will apply this during the switch."
 
 echo "==> Step 5: personalize the git identity"
 # The identity lives in the untracked ~/.gitconfig.local, never in this repo:
-# home.nix sets no name or email, it only pulls that file in through
+# modules/shell.nix sets no name or email, it only pulls that file in through
 # programs.git.includes. Writing the two keys with `git config --file` leaves
 # anything else already in the file - work-machine overrides, say - untouched.
 GITCONFIG_LOCAL="$HOME/.gitconfig.local"
@@ -140,7 +140,7 @@ read -r -p "    Git name [$GIT_NAME]: " NEW_GIT_NAME || true
 NEW_GIT_NAME="${NEW_GIT_NAME:-$GIT_NAME}"
 # Whatever is typed is taken as given. Nix is installed and flake.nix is already
 # rewritten by now, so no answer may abort the run, and git validates neither
-# key itself. An empty answer is a deliberate skip: home.nix's include handles
+# key itself. An empty answer is a deliberate skip: modules/shell.nix's include handles
 # an absent ~/.gitconfig.local.
 read -r -p "    Git email [$GIT_EMAIL]: " NEW_GIT_EMAIL || true
 NEW_GIT_EMAIL="${NEW_GIT_EMAIL:-$GIT_EMAIL}"
@@ -204,7 +204,7 @@ fi
 sudo "$NIX_BIN" run github:nix-darwin/nix-darwin/nix-darwin-26.05#darwin-rebuild -- \
   switch --flake ~/.dotfiles#mac
 
-# Only now is the answer final: the switch is what installs home.nix's include
+# Only now is the answer final: the switch is what installs modules/shell.nix's include
 # of ~/.gitconfig.local, so before it git could not have read the file step 5
 # just wrote. Asked any earlier, this reported a conflict that the switch itself
 # then resolved. It stays silent unless something is worth saying.

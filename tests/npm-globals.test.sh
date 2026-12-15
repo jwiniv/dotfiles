@@ -13,7 +13,7 @@
 # - a differing version, and an absent package: installed at exactly the pin;
 # - a failed install: warns, keeps going, and does not abort the switch;
 # - DRY_RUN: reports what it would install and installs nothing.
-# Plus: a miswired call from home.nix fails loudly instead of warning forever.
+# Plus: a miswired call from modules/shell.nix fails loudly instead of warning forever.
 set -u
 
 # shellcheck source=tests/lib.sh

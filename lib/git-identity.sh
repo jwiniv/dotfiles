@@ -5,7 +5,7 @@
 # Sourced by bootstrap.sh and rebuild.sh, which ask the same question at two
 # different moments: bootstrap.sh once, right after the first switch, and
 # rebuild.sh after every later one. The answer is only final after the switch,
-# because the switch is what installs home.nix's `programs.git.includes` entry
+# because the switch is what installs modules/shell.nix's `programs.git.includes` entry
 # for ~/.gitconfig.local. Keeping the logic here means the two callers cannot
 # drift apart, for the same reason lib/dotfiles-link.sh exists.
 #

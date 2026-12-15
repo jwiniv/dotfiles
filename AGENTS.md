@@ -17,13 +17,13 @@ Deliberate decisions in this repo - do NOT silently revert them:
 - The `~/.dotfiles` link logic lives once, in `lib/dotfiles-link.sh`, and is sourced by both
   `bootstrap.sh` and `rebuild.sh`. Do not re-inline `ln -sfn "$DIR" ~/.dotfiles` in either script:
   that form silently links *into* an existing real `~/.dotfiles` directory and exits 0.
-- The npm agent-CLI install step lives in `lib/npm-globals.sh`, not inlined in `home.nix`, so
-  `tests/npm-globals.test.sh` can execute it. `home.nix` passes the pins in as arguments;
+- The npm agent-CLI install step lives in `lib/npm-globals.sh`, not inlined in `modules/shell.nix`,
+  so `tests/npm-globals.test.sh` can execute it. `modules/shell.nix` passes the pins in as arguments;
   `npmGlobals` there stays the single source of truth. Do not re-inline it into the activation
   string, and do not hardcode versions in the script.
-- The git identity is deliberately absent from `home.nix`: this is a public repo people fork, so an
-  identity there would follow every clone. `bootstrap.sh` step 5 prompts for it and writes it to the
-  untracked `~/.gitconfig.local`, which `programs.git.includes` pulls in. Do not add
+- The git identity is deliberately absent from `home.nix` and `modules/shell.nix`: this is a public
+  repo people fork, so an identity there would follow every clone. `bootstrap.sh` step 5 prompts for
+  it and writes it to the untracked `~/.gitconfig.local`, which `programs.git.includes` pulls in. Do not add
   `programs.git.settings.user` back, and never commit `~/.gitconfig.local`.
 - The git identity report lives once, in `lib/git-identity.sh`, and both `bootstrap.sh` and
   `rebuild.sh` call it only AFTER the switch: the switch is what installs `programs.git.includes`,

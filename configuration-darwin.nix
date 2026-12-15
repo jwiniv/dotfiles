@@ -144,7 +144,7 @@
     onActivation.upgrade = true;   # upgrade already-installed formulae and casks on every switch
     onActivation.extraFlags = [ "--force" ];
     # Node is deliberately absent from `brews`. It comes from nixpkgs via
-    # home.nix, which pins it through flake.lock and - because a Nix node's npm
+    # modules/shell.nix, which pins it through flake.lock and - because a Nix node's npm
     # prefix lives in $HOME rather than /opt/homebrew - keeps the npm-installed
     # agent CLIs outside the tree the zap above manages. See README.
     taps = [ ];

@@ -153,7 +153,8 @@ Removing a cask can also move its data to the Trash, so copy anything you need o
 
 - `home/AGENTS.md` is my personal agent policy, and `modules/shell.nix` installs it for Claude, Codex, and opencode.
   If you clone this repo, you'd silently inherit my agent instructions - edit or delete `home/AGENTS.md` if you don't want that.
-- The `cc` and `co` shell aliases in `modules/shell.nix` are high-agency shortcuts: `claude --dangerously-skip-permissions` and `codex --sandbox workspace-write --ask-for-approval on-request`.
+- The `cc`, `co` and `cx` shell aliases in `modules/shell.nix` are high-agency shortcuts: `claude --dangerously-skip-permissions`, `codex --sandbox workspace-write --ask-for-approval on-request` and `codex --dangerously-bypass-approvals-and-sandbox`.
+  `cx` is the Codex match for `cc`: no sandbox and no approval prompts.
   They're convenient for me, but know what they do before you use them.
 - `home/.claude/settings.json` registers `SessionStart` hooks that run `gh-axi`, `chrome-devtools-axi`, and `lavish-axi` on every Claude Code session.
   Those three tools generate their entries themselves via `<tool> setup hooks`; they are committed here so a fresh machine gets them without running anything.
@@ -274,7 +275,7 @@ exactly as the MacBook gets them from elsewhere:
 
 - `gh` at `/opt/homebrew/bin/gh`, which the git credential helper names and `gh-axi` drives; the
   MacBook installs it as a Homebrew brew in `configuration-darwin.nix`.
-- The agent apps the `cc` and `co` aliases run, `claude` and `codex`.
+- The agent apps the `cc`, `co` and `cx` aliases run, `claude` and `codex`.
 - `no-mistakes`, the one-time manual install described under "Agent toolchain".
 - A git identity in `~/.gitconfig.local`.
 

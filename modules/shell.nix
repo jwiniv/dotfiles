@@ -162,6 +162,7 @@ in
           "m" = "git switch main";
           "cc" = "claude --dangerously-skip-permissions";
           "co" = "codex --sandbox workspace-write --ask-for-approval on-request";
+          "cx" = "codex --dangerously-bypass-approvals-and-sandbox";
         };
       };
 

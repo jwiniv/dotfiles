@@ -1123,6 +1123,7 @@ shellAliases = {
   "m" = "git switch main";
   "cc" = "claude --dangerously-skip-permissions";
   "co" = "codex --sandbox workspace-write --ask-for-approval on-request";
+  "cx" = "codex --dangerously-bypass-approvals-and-sandbox";
   "myalias" = "my command here";  # <- add new alias here
 };
 ```

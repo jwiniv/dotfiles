@@ -7,8 +7,8 @@
 # systems that really decide that, rather than reading the config as text:
 #
 # - channels.nixos.org, which only advances a channel pointer once Hydra has
-#   finished that jobset and pushed the results to cache.nixos.org. A plain
-#   release branch has no channel and therefore no such guarantee;
+#   built its release-critical jobs and pushed the results to cache.nixos.org.
+#   A plain release branch has no channel and therefore no such guarantee;
 # - cache.nixos.org, which is queried for the exact store paths this flake
 #   evaluates to. A path with no substitute there is a path nix compiles.
 set -u

@@ -23,7 +23,7 @@ nixpkgs, nix-darwin, Home Manager and Homebrew itself are pinned by `flake.lock`
 A routine rebuild never changes a pinned tool's behavior; a version moves when a commit moves it.
 Pins stay exact even when bumping them is tedious; the remedy is a reviewed bump pull request, not a floating version.
 Pins are refreshed on purpose and together, for example before a migration, not left to drift.
-nixpkgs tracks the Darwin channel, so a rebuild downloads from the binary cache instead of compiling.
+nixpkgs tracks a published channel, so a rebuild downloads from the binary cache instead of compiling.
 Anything the repo cannot pin, such as parsers compiled at runtime, is left out rather than added unpinned.
 The one deliberate exception is Homebrew packages: they upgrade on every rebuild, because the owner chose current apps over frozen ones, and the command-line tools Homebrew installs stay there rather than moving to nixpkgs.
 Evidence: [#2](https://github.com/jwiniv/dotfiles/pull/2), [#5](https://github.com/jwiniv/dotfiles/pull/5), [#7](https://github.com/jwiniv/dotfiles/pull/7), [#16](https://github.com/jwiniv/dotfiles/pull/16), [#17](https://github.com/jwiniv/dotfiles/pull/17), [#21](https://github.com/jwiniv/dotfiles/pull/21), [#29](https://github.com/jwiniv/dotfiles/pull/29), [#31](https://github.com/jwiniv/dotfiles/pull/31).

@@ -1283,6 +1283,11 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+A virtual environment belongs to the Python minor version that created it. After an update that
+changes it, such as 3.13 to 3.14, recreate each one: in a new terminal, run
+`python3 -m venv --clear .venv` in the project, then activate it and install the requirements again
+as above.
+
 Check which Python you get:
 
 ```bash
@@ -1398,7 +1403,7 @@ outputs = { nix-darwin, dotfiles, ... }: {
       dotfiles.darwinModules.shell
       {
         dotfiles.shell.user = "admin";
-        home-manager.users.admin.home.stateVersion = "26.05";
+        home-manager.users.admin.home.stateVersion = "26.11";
       }
     ];
   };

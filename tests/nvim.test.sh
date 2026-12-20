@@ -191,9 +191,9 @@ test_a_file_that_does_not_load_is_named() {
 # its npm dependency tree on every run would be cost with no coverage behind it.
 # And the network calls are only half bounded: lazy caps its own git tasks at
 # 120 seconds (`Config.options.git.timeout`), which covers the plugin clones,
-# but not lazy.nvim's own bootstrap in home/.config/nvim/lua/plugin.lua - a
-# plain `vim.fn.system` git clone with no timer of its own, which would block
-# nvim's startup indefinitely on a stalled connection. The `timeout-minutes` on
+# but not lazy.nvim's own bootstrap in home/.config/nvim/lua/plugin.lua - plain
+# `vim.fn.system` git clone and checkout calls with no timer of their own, which
+# would block nvim's startup indefinitely on a stalled connection. The `timeout-minutes` on
 # CI's `test` job is what bounds that one, and a local run can be interrupted.
 # The suite builds no timer of its own because macOS ships no `timeout`, so
 # capping these calls here would mean building one inside nvim.

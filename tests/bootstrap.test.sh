@@ -95,6 +95,14 @@ make_sandbox() {
 echo "sudo \$*" >>"$sb/calls.log"
 case "\$*" in
   *"switch --flake"*)
+    readlink "\$HOME/.dotfiles" >"$sb/switch-target"
+    if [ -f "$sb/interrupt-switch" ]; then
+      kill -TERM "\$PPID"
+      exit 0
+    fi
+    if [ -L "$sb/replacement" ]; then
+      mv -fh "$sb/replacement" "\$HOME/.dotfiles"
+    fi
     mkdir -p "\$HOME/.config/git"
     if ! grep -q 'gitconfig\.local' "\$HOME/.config/git/config" 2>/dev/null; then
       printf '[include]\n\tpath = ~/.gitconfig.local\n' >>"\$HOME/.config/git/config"
@@ -119,7 +127,7 @@ SHIM
 echo "nix \$*" >>"$sb/calls.log"
 exit 0
 SHIM
-  # Step 1 only asks whether nix exists; step 6 needs its absolute path. A
+  # Step 2 only asks whether nix exists; step 6 needs its absolute path. A
   # <sb>/drop-nix file removes the nix shim from PATH once step 4 is reached,
   # which is the machine state the step 6 guard is about: nix was installed,
   # but this shell's PATH never learned about it.
@@ -181,6 +189,77 @@ sandbox_out() { cat "$1/out"; }
 sandbox_calls() { cat "$1/calls.log" 2>/dev/null || true; }
 
 # --- the ~/.dotfiles link (finding H1) ---------------------------------------
+
+# Model a live setting that follows ~/.dotfiles across checkouts. A relative
+# target must still work when restored, even if the script ran elsewhere.
+link_previous_checkout() {
+  local sb=$1
+  mkdir -p "$sb/old/home/.claude" "$sb/home/.claude"
+  echo '{}' >"$sb/old/home/.claude/settings.json"
+  ln -s ../old "$sb/home/.dotfiles"
+  ln -s ../.dotfiles/home/.claude/settings.json "$sb/home/.claude/settings.json"
+}
+
+assert_previous_checkout() {
+  local sb=$1
+  [ "$(readlink "$sb/home/.dotfiles")" = ../old ] \
+    || fail "$2 changed the previous ~/.dotfiles target"
+  cmp -s "$sb/old/home/.claude/settings.json" "$sb/home/.claude/settings.json" \
+    || fail "$2 redirected live Claude settings"
+}
+
+test_link_failed_switch() {
+  local sb status script
+  for script in bootstrap.sh rebuild.sh; do
+    sb=$(make_sandbox)
+    link_previous_checkout "$sb"
+    echo 7 >"$sb/sudo-exit"
+    status=$(run_script "$sb" "$script" repo "")
+    [ "$status" = 7 ] || fail "$script lost the switch status"
+    [ "$(cat "$sb/switch-target")" = "$(cd "$sb/repo" && pwd -P)" ] \
+      || fail "$script did not point at this checkout during the switch"
+    assert_previous_checkout "$sb" "$script failed switch"
+  done
+  pass "link: both scripts restore the previous checkout after a failed switch"
+}
+
+test_link_failed_first_switch() {
+  local sb status
+  sb=$(make_sandbox)
+  echo 7 >"$sb/sudo-exit"
+  status=$(run_bootstrap "$sb")
+  [ "$status" = 7 ] || fail "bootstrap lost the switch status"
+  [ ! -L "$sb/home/.dotfiles" ] && [ ! -e "$sb/home/.dotfiles" ] \
+    || fail "bootstrap left a new ~/.dotfiles after a failed first switch"
+  pass "link: a failed first switch leaves ~/.dotfiles absent"
+}
+
+test_link_interrupted_switch() {
+  local sb status
+  sb=$(make_sandbox)
+  ln -s ../missing "$sb/home/.dotfiles"
+  : >"$sb/interrupt-switch"
+  status=$(run_rebuild "$sb")
+  [ "$status" = 143 ] || fail "rebuild lost the interruption status"
+  [ "$(readlink "$sb/home/.dotfiles")" = ../missing ] \
+    || fail "an interrupted switch lost the old dangling link"
+  pass "link: an interrupted switch restores a dangling symlink"
+}
+
+test_link_replaced_during_switch() {
+  local sb status target
+  sb=$(make_sandbox)
+  echo 7 >"$sb/sudo-exit"
+  # A replacement can even point at the same checkout as our temporary link.
+  for target in ../other "$(cd "$sb/repo" && pwd -P)"; do
+    ln -s "$target" "$sb/replacement"
+    status=$(run_rebuild "$sb")
+    [ "$status" = 7 ] || fail "rebuild lost the switch status"
+    [ "$(readlink "$sb/home/.dotfiles")" = "$target" ] \
+      || fail "rebuild overwrote a replacement link to $target"
+  done
+  pass "link: rollback leaves a concurrent replacement alone"
+}
 
 test_link_created_when_absent() {
   local sb status
@@ -262,7 +341,7 @@ test_link_refuses_unrelated_directory() {
   [ "$status" != 0 ] || fail "bootstrap accepted an unrelated ~/.dotfiles directory"
   assert_contains "$(sandbox_out "$sb")" "already exists and is not a symlink" \
     "bootstrap did not explain why it refused"
-  assert_not_contains "$(sandbox_out "$sb")" "Step 1" \
+  assert_not_contains "$(sandbox_out "$sb")" "Determinate Nix" \
     "bootstrap refused only after starting the Nix step"
   [ -z "$(sandbox_calls "$sb")" ] \
     || fail "bootstrap ran a privileged or external command before refusing: $(sandbox_calls "$sb")"
@@ -360,6 +439,7 @@ test_username_mismatch_accepted_rewrites_flake() {
 test_username_mismatch_declined_aborts() {
   local sb status
   sb=$(make_sandbox)
+  link_previous_checkout "$sb"
   set_flake_user "$sb" someoneelse
   status=$(run_script "$sb" bootstrap.sh repo "n
 "
@@ -372,6 +452,7 @@ test_username_mismatch_declined_aborts() {
     || fail "answering n still rewrote the user line"
   [ -z "$(sandbox_calls "$sb")" ] || fail "bootstrap reached sudo after being declined"
 
+  assert_previous_checkout "$sb" "declining personalization"
   pass "personalize: a username mismatch answered n aborts without rewriting flake.nix"
 }
 
@@ -429,6 +510,7 @@ test_machine_name_valid_is_written() {
 test_machine_name_invalid_aborts() {
   local sb status before
   sb=$(make_sandbox)
+  link_previous_checkout "$sb"
   before=$(flake_value "$sb" hostName)
   status=$(run_bootstrap "$sb" repo "bad name!
 "
@@ -443,6 +525,7 @@ test_machine_name_invalid_aborts() {
   assert_not_contains "$(sandbox_calls "$sb")" "sudo " \
     "bootstrap reached sudo with an invalid machine name"
 
+  assert_previous_checkout "$sb" "an invalid machine name"
   pass "personalize: an invalid machine name aborts before writing anything"
 }
 
@@ -984,6 +1067,7 @@ test_rebuild_failed_switch_does_not_end_on_the_identity_report() {
 test_rebuild_refuses_a_missing_darwin_rebuild_before_sudo() {
   local sb status
   sb=$(make_sandbox)
+  link_previous_checkout "$sb"
   rm -f "$sb/bin/darwin-rebuild"
   # The machine running this suite is usually a switched Mac with a real
   # darwin-rebuild on PATH, and the sandbox shims are only the first entry.
@@ -1001,6 +1085,7 @@ test_rebuild_refuses_a_missing_darwin_rebuild_before_sudo() {
     *sudo*) fail "rebuild.sh reached sudo with no darwin-rebuild on PATH" ;;
   esac
 
+  assert_previous_checkout "$sb" "missing darwin-rebuild"
   pass "guard: a missing darwin-rebuild is refused, with its remedy, before sudo"
 }
 
@@ -1026,6 +1111,7 @@ test_rebuild_guard_stays_quiet_when_darwin_rebuild_is_present() {
 test_switch_reports_a_missing_nix() {
   local sb status
   sb=$(make_sandbox)
+  link_previous_checkout "$sb"
   : >"$sb/drop-nix"
   # A machine that runs this suite usually has a real nix on PATH, and the
   # sandbox shim is only the first entry. Pin the PATH down to the shims and
@@ -1041,6 +1127,7 @@ test_switch_reports_a_missing_nix() {
     *"switch --flake"*) fail "bootstrap reached the switch without nix on PATH" ;;
   esac
 
+  assert_previous_checkout "$sb" "missing nix"
   pass "switch: a missing nix is reported with its remedy instead of a silent exit"
 }
 
@@ -1146,6 +1233,10 @@ test_rebuild_failed_switch_skips_the_app_store() {
 }
 
 test_link_created_when_absent
+test_link_failed_switch
+test_link_failed_first_switch
+test_link_interrupted_switch
+test_link_replaced_during_switch
 test_link_rerun_is_idempotent
 test_link_replaces_stale_symlink
 test_link_when_repo_already_is_dotfiles

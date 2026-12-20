@@ -54,8 +54,8 @@ On a brand new machine you clone this repo and run `./bootstrap.sh`. Review "Mak
 below before you run it: `bootstrap.sh` applies the config to your machine, and the Homebrew
 cleanup warning there means the first switch removes any Homebrew package this repo does not list.
 
-`bootstrap.sh` is the one-time setup. It installs Determinate Nix, symlinks this repo to
-`~/.dotfiles`, checks the `user` line in `flake.nix` against your actual username, prompts for
+`bootstrap.sh` is the one-time setup. It installs Determinate Nix,
+checks the `user` line in `flake.nix` against your actual username, prompts for
 the machine name to write to `hostName` and for a git name and email - which go to
 `~/.gitconfig.local`, outside this repo - and then runs the first `darwin-rebuild switch`.
 [Step 1: Clone the Repository](HOW-TO.md#step-1-clone-the-repository) through
@@ -67,7 +67,11 @@ isn't a symlink and isn't this repo, it stops immediately rather than after
 installing Nix and taking your password. Cloning the repo to `~/.dotfiles`
 itself is fine - the symlink step then has nothing to do.
 
-After that, the config is applied and you're on the normal workflow below.
+Live settings follow `~/.dotfiles`. Both `bootstrap.sh` and `rebuild.sh` wait until just before the switch to
+point it at this checkout. If the switch fails, they restore the previous link or
+remove a newly created one, leaving any replacement made during the switch alone.
+
+After a successful switch, follow the normal workflow below.
 
 ### SSH keys and commit signing
 
@@ -214,7 +218,7 @@ and nothing to conflict when you `git pull` shared updates.
 - `configuration-darwin.nix` - system-level config: macOS defaults, Homebrew.
 - `modules/shell.nix` - the shared shell: zsh, prompt, packages, Neovim, git, agent configs, and the pinned npm agent CLIs.
 - `home.nix` - this MacBook's own user-level config: 1Password commit signing, the SSH and Ghostty links, fonts, and where the checkout is.
-- `bootstrap.sh` - one-time setup: installs Nix, symlinks the repo, checks username, sets the machine name and git identity, and runs the first build.
+- `bootstrap.sh` - one-time setup: installs Nix, checks username, sets the machine name and git identity, links the repo, and runs the first build.
 - `rebuild.sh` - applies changes after the first switch, with `darwin-rebuild switch`.
 - `lib/` - shell helpers shared by the setup scripts and the `modules/shell.nix` activation.
 - `home/` - the actual config files that get symlinked into place.

@@ -90,13 +90,12 @@ keep. [Make it yours](README.md#make-it-yours) in README.md explains why this re
 
 **What it does (step by step):**
 
-1. **Installs Determinate Nix** (if not already installed)
+1. **Checks `~/.dotfiles`**
+   - Stops if a real file or directory other than this repo occupies that path
+
+2. **Installs Determinate Nix** (if not already installed)
    - Downloads and runs the Nix installer
    - Creates `/nix` directory for Nix packages
-
-2. **Symlinks the repo to `~/.dotfiles`**
-   - Creates a shortcut from your home directory to this repo
-   - Allows your config files to be edited in place without rebuilding
 
 3. **Checks and fixes username**
    - Compares the `user = "jwiv"` in `flake.nix` with your actual macOS username
@@ -113,6 +112,7 @@ keep. [Make it yours](README.md#make-it-yours) in README.md explains why this re
    - The identity goes to `~/.gitconfig.local`, outside this repo, never into the tracked config
 
 6. **Runs the first build**
+   - Points `~/.dotfiles` at this repo once all checks pass
    - Executes `darwin-rebuild switch` to apply your configuration
    - Installs packages, configures system settings, creates symlinks
    - This takes 5-15 minutes depending on your internet and machine
@@ -1583,13 +1583,15 @@ nix flake check --no-build
 
 ### Need to See Detailed Build Errors?
 
-Add `--show-trace` for more details:
+From the checkout whose rebuild failed, build it with `--show-trace`:
 
 ```bash
-sudo "$(command -v darwin-rebuild)" switch --flake ~/.dotfiles#mac --show-trace
+darwin-rebuild build --flake .#mac --show-trace
 ```
 
 **What it does:**
+- Builds the checkout you are in without applying it. Don't use `~/.dotfiles` here: a failed
+  rebuild puts that link back to its previous target, which may be a different checkout
 - Shows the full stack trace if something fails
 - Helps identify where the error occurred
 

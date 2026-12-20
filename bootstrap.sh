@@ -12,10 +12,9 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib/mas-apps.sh
 . "$DIR/lib/mas-apps.sh"
 
-# Everything below resolves through ~/.dotfiles, so settle that path before
-# anything is installed and before sudo is asked for. Refusing here costs the
-# user nothing; refusing at step 6 would cost them a Nix install and a password.
-echo "==> Preflight: ~/.dotfiles"
+# Refuse an unusable path before installing Nix. Live settings follow this
+# link, so leave it alone until the switch in step 6.
+echo "==> Step 1: check ~/.dotfiles"
 # A failing command substitution in an assignment exits under `set -e`, so an
 # unusable ~/.dotfiles stops the script right here.
 PREFLIGHT="$(dotfiles_link_check "$DIR")"
@@ -25,7 +24,7 @@ else
   echo "    ok"
 fi
 
-echo "==> Step 1: Determinate Nix"
+echo "==> Step 2: Determinate Nix"
 if command -v nix >/dev/null 2>&1; then
   echo "    nix already installed, skipping"
 else
@@ -34,9 +33,6 @@ else
   # shellcheck disable=SC1091
   . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 fi
-
-echo "==> Step 2: symlink this repo to ~/.dotfiles"
-dotfiles_link_apply "$DIR"
 
 echo "==> Step 3: personalize the configured username"
 REAL_USER="$(whoami)"
@@ -196,14 +192,15 @@ NIX_BIN="$(command -v nix || true)"
 if [ -z "$NIX_BIN" ]; then
   echo "    nix is not on this shell's PATH, so the switch cannot run."
   echo "    The Determinate installer only adds nix to the PATH of new shells,"
-  echo "    so a terminal opened before step 1 installed it will not have it."
+  echo "    so a terminal opened before step 2 installed it will not have it."
   echo "    Open a new terminal and re-run ./bootstrap.sh."
   exit 1
 fi
 # "mac" is the flake output name, a stable config identifier. It is deliberately
 # separate from the machine name set in step 4; if you rename it, change it in
 # flake.nix and rebuild.sh too.
-sudo "$NIX_BIN" run github:nix-darwin/nix-darwin/nix-darwin-26.11#darwin-rebuild -- \
+dotfiles_link_switch "$DIR" sudo "$NIX_BIN" run \
+  github:nix-darwin/nix-darwin/nix-darwin-26.11#darwin-rebuild -- \
   switch --flake ~/.dotfiles#mac
 
 # Only now is the answer final: the switch is what installs modules/shell.nix's include

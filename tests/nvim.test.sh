@@ -198,6 +198,11 @@ test_a_file_that_does_not_load_is_named() {
 # The suite builds no timer of its own because macOS ships no `timeout`, so
 # capping these calls here would mean building one inside nvim.
 
+scratch_git() {
+  git -c user.name=test -c user.email=test@example.invalid \
+    -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"
+}
+
 test_markdown_plugins_and_pins_in_a_real_session() {
   local session config data mkdp evidence
   local outcome exists rendered managed unpinned orphaned lockerror
@@ -209,6 +214,7 @@ test_markdown_plugins_and_pins_in_a_real_session() {
     skip "nvim lazy-lock.json pin check (nvim not found)"
     skip "nvim lazy-lock.json revision check (nvim not found)"
     skip "nvim native gd check (nvim not found)"
+    skip "nvim LSP gd check (nvim not found)"
     return 0
   fi
   if ! command -v git >/dev/null 2>&1; then
@@ -217,6 +223,7 @@ test_markdown_plugins_and_pins_in_a_real_session() {
     skip "nvim lazy-lock.json pin check (git not found)"
     skip "nvim lazy-lock.json revision check (git not found)"
     skip "nvim native gd check (git not found)"
+    skip "nvim LSP gd check (git not found)"
     return 0
   fi
 
@@ -319,6 +326,45 @@ vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'local value = 1', 'print(value)' 
 vim.api.nvim_win_set_cursor(0, { 2, 6 })
 vim.cmd('normal gd')
 out:write('gd ' .. vim.fn.line('.') .. '\n')
+
+local function attach(name, capabilities)
+  local attached = false
+  vim.api.nvim_create_autocmd('LspAttach', { once = true, callback = function() attached = true end })
+  local id = vim.lsp.start({
+    name = name,
+    cmd = function(dispatchers)
+      local closing = false
+      local function stop()
+        closing = true
+        dispatchers.on_exit(0, 0)
+      end
+      return {
+        request = function(method, _, callback)
+          callback(nil, method == 'initialize' and { capabilities = capabilities } or nil)
+          return true, 1
+        end,
+        notify = function(method)
+          if method == 'exit' then stop() end
+          return true
+        end,
+        is_closing = function() return closing end,
+        terminate = stop,
+      }
+    end,
+  })
+  assert(vim.wait(5000, function() return attached end, 10), name .. ' did not attach')
+  return id
+end
+local function record_gd(state)
+  local scope = vim.fn.maparg('gd', 'n', false, true).buffer == 1 and 'buffer' or 'native'
+  out:write('gd-' .. state .. ' ' .. scope .. '\n')
+end
+attach('without-definitions', {})
+record_gd('unsupported')
+local supporting = attach('with-definitions', { definitionProvider = true })
+record_gd('supported')
+vim.lsp.buf_detach_client(0, supporting)
+record_gd('detached')
 out:close()
 LUA
 
@@ -341,21 +387,37 @@ local x = 1
 | 1 | 2 |
 MD
 
-  env XDG_CONFIG_HOME="$config" XDG_DATA_HOME="$data" XDG_STATE_HOME="$session/state" \
-    XDG_CACHE_HOME="$session/cache" SHELL=/usr/bin/true \
-    nvim --headless -c 'quitall!' >"$session/install.log" 2>&1
+  # The first launch is the editor of `git commit -a` in a linked worktree, where
+  # git exports both GIT_DIR and GIT_INDEX_FILE for the user's own repository.
+  {
+    git init -q "$session/repo" \
+      && printf 'before\n' >"$session/repo/file" \
+      && git -C "$session/repo" add file \
+      && scratch_git -C "$session/repo" commit -qm base \
+      && git -C "$session/repo" worktree add -q --detach "$session/worktree" \
+      && printf 'after\n' >"$session/worktree/file"
+  } >"$session/repo.log" 2>&1 \
+    || fail "could not create the git worktree fixture: $(cat "$session/repo.log")"
 
-  # lua/plugin.lua clones lazy.nvim before it asks lazy for anything, so its
-  # presence is this run's proof that git and the network worked. Past that
-  # point a missing markdown-preview.nvim is a defect in the spec, not an
-  # environment this check could not run in.
+  XDG_CONFIG_HOME="$config" XDG_DATA_HOME="$data" XDG_STATE_HOME="$session/state" \
+    XDG_CACHE_HOME="$session/cache" SHELL=/usr/bin/true \
+    GIT_EDITOR="nvim --headless -c 'quitall!'" \
+    scratch_git -C "$session/worktree" commit -a >"$session/install.log" 2>&1
+
+  # Only a failed clone means git or the network did not work. Any other reason
+  # for lazy.nvim to be missing, such as a bad pin, is a defect in this
+  # repository, and so is a missing markdown-preview.nvim once lazy is there.
   mkdp=$data/nvim/lazy/markdown-preview.nvim
   if [ ! -d "$data/nvim/lazy/lazy.nvim" ]; then
+    if ! grep -q 'lazy.nvim clone failed' "$session/install.log"; then
+      fail "nvim: lazy.nvim was not installed on first launch: $(cat "$session/install.log")"
+    fi
     skip "nvim markdown preview command check (lazy.nvim could not be installed)"
     skip "nvim render-markdown extmark check (lazy.nvim could not be installed)"
     skip "nvim lazy-lock.json pin check (lazy.nvim could not be installed)"
     skip "nvim lazy-lock.json revision check (lazy.nvim could not be installed)"
     skip "nvim native gd check (lazy.nvim could not be installed)"
+    skip "nvim LSP gd check (lazy.nvim could not be installed)"
     return 0
   fi
 
@@ -383,6 +445,13 @@ MD
   fi
   grep -qx 'gd 1' "$session/probe.txt" || fail "nvim: gd did not jump to the local declaration without an LSP"
   pass "nvim: gd finds a local declaration without an LSP"
+  grep -qx 'gd-unsupported native' "$session/probe.txt" \
+    || fail "nvim: a client without definition support replaced native gd: $evidence"
+  grep -qx 'gd-supported buffer' "$session/probe.txt" \
+    || fail "nvim: gd is not mapped for a client that supports definitions: $evidence"
+  grep -qx 'gd-detached native' "$session/probe.txt" \
+    || fail "nvim: native gd did not return after the definition client detached: $evidence"
+  pass "nvim: gd is mapped only while a client that supports definitions is attached"
   diff "$NVIM_CONFIG/lazy-lock.json" "$config/nvim/lazy-lock.json" || fail "nvim changed lazy-lock.json on first launch"
   outcome=$(awk '$1 == "toggle" { print $2 }' "$session/probe.txt")
   exists=$(awk '$1 == "toggle" { print $3 }' "$session/probe.txt")

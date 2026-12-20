@@ -11,15 +11,16 @@ if not vim.uv.fs_stat(lazypath) then
   vim.fn.mkdir(data .. '/lazy', 'p')
   local tmp = assert(vim.uv.fs_mkdtemp(data .. '/lazy-bootstrap-XXXXXX'))
   local function git(step, args)
-    local output = vim.fn.system(args)
+    local output = vim.fn.system(vim.list_extend(
+      { 'env', '-u', 'GIT_DIR', '-u', 'GIT_WORK_TREE', '-u', 'GIT_INDEX_FILE', 'git' }, args))
     if vim.v.shell_error ~= 0 then
       vim.fn.delete(tmp, 'rf')
       error('lazy.nvim ' .. step .. ' failed: ' .. output)
     end
   end
-  git('clone', { 'git', 'clone', '--filter=blob:none', '--no-checkout',
+  git('clone', { 'clone', '--filter=blob:none', '--no-checkout',
     'https://github.com/folke/lazy.nvim.git', tmp })
-  git('checkout', { 'git', '-C', tmp, 'checkout', '--detach', commit })
+  git('checkout', { '-C', tmp, 'checkout', '--detach', commit })
   local ok, err = vim.uv.fs_rename(tmp, lazypath)
   if not ok then
     vim.fn.delete(tmp, 'rf')

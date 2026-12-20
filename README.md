@@ -45,7 +45,7 @@ The second is what only this MacBook has, from `home.nix` and `configuration-dar
 
 - macOS. This repo is macOS-only; it has no Linux or WSL configuration.
 - Apple Silicon Mac. Intel Macs are not supported: the Determinate Nix installer that `bootstrap.sh` uses no longer supports them.
-- Network access on the first switch, and on any switch that changes a pinned npm CLI version. See "Agent toolchain" below.
+- Network access on the first switch, and on any switch that changes a pinned npm CLI version or has to reinstall a pinned npm CLI whose command is missing. See "Agent toolchain" below.
 - `no-mistakes` is the one tool this repo does not install for you. It is a one-time manual step, documented under "Agent toolchain".
 
 ## Fresh-machine setup
@@ -306,9 +306,12 @@ has the steps.
 Pinning is deliberate. Unpinned, a routine rebuild could silently change a tool's behaviour
 underneath you; pinned, the version only moves when you change this file and commit it.
 
-The step is guarded, so a rebuild with nothing to change only checks each CLI's installed version
-and command, and makes no network calls. If an install does fail, for example on a machine with no
-network, it prints a warning and the switch continues rather than aborting.
+The step is guarded: it checks each CLI's installed version and command, and skips any CLI whose
+version matches its pin and whose command is in `~/.npm-global/bin`. When that covers all of them,
+the step makes no network calls. A CLI at a different version, or whose command is missing even
+though its version matches, is installed again at its pin, which needs the network. If an install
+does fail, for example on a machine with no network, it prints a warning and the switch continues
+rather than aborting.
 
 Three of the npm CLIs are not axi tools:
 

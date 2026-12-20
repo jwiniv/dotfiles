@@ -56,6 +56,12 @@ sed "s|^$INCLUDE_LINE\$|    Include $LOCAL|" "$CONFIG" >"$COPY" \
 grep -qxF "    Include $LOCAL" "$COPY" \
   || fail "home/.ssh/config has no '$INCLUDE_LINE' line to redirect"
 
+# The 1Password agent socket as ssh resolves it: under the home directory in the account
+# record, which differs from $HOME when the suite runs with a temporary one.
+ACCOUNT_HOME=$(id -P | cut -d: -f9)
+[ -d "$ACCOUNT_HOME" ] || fail "could not read this account's home directory, got '$ACCOUNT_HOME'"
+AGENT_SOCK="$ACCOUNT_HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+
 # The IdentityFile list ssh resolved, in order.
 identity_files() {
   printf '%s\n' "$1" | grep -E '^identityfile '
@@ -72,8 +78,7 @@ test_hosts_resolve_like_winserv() {
     [ "$(option "$out" hostname)" = "$host" ] \
       || fail "$host: HostName is '$(option "$out" hostname)', want its MagicDNS name '$host'"
     [ "$(option "$out" user)" = john ] || fail "$host: User is '$(option "$out" user)', want john"
-    [ "$(option "$out" identityagent)" = \
-      "$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock" ] \
+    [ "$(option "$out" identityagent)" = "$AGENT_SOCK" ] \
       || fail "$host: IdentityAgent is '$(option "$out" identityagent)', want the 1Password agent"
     [ "$(identity_files "$out")" = "$DEFAULT_IDENTITY_FILES" ] \
       || fail "$host: pins an IdentityFile, but Tailscale SSH needs none:
@@ -104,8 +109,7 @@ test_github_device_key() {
     || fail "github.com: does not offer ~/.ssh/device_ed25519.pub"
   [ "$(option "$out" identitiesonly)" = no ] \
     || fail "github.com: IdentitiesOnly is set, so a Mac without device_ed25519.pub loses the agent"
-  [ "$(option "$out" identityagent)" = \
-    "$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock" ] \
+  [ "$(option "$out" identityagent)" = "$AGENT_SOCK" ] \
     || fail "github.com: IdentityAgent is '$(option "$out" identityagent)', want the 1Password agent"
   pass "github.com offers the per-device key, falling back to the agent"
 }
@@ -132,8 +136,7 @@ test_win_pc() {
   [ "$(option "$out" hostname)" = win-pc ] \
     || fail "win-pc: HostName is '$(option "$out" hostname)', want its MagicDNS name 'win-pc'"
   [ "$(option "$out" user)" = jw ] || fail "win-pc: User is '$(option "$out" user)', want jw"
-  [ "$(option "$out" identityagent)" = \
-    "$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock" ] \
+  [ "$(option "$out" identityagent)" = "$AGENT_SOCK" ] \
     || fail "win-pc: IdentityAgent is '$(option "$out" identityagent)', want the 1Password agent"
   # shellcheck disable=SC2088
   [ "$(identity_files "$out")" = 'identityfile ~/.ssh/device_ed25519.pub' ] \
@@ -205,8 +208,7 @@ EOF
   # shellcheck disable=SC2088
   printf '%s\n' "$out" | grep -qx 'identityfile ~/.ssh/device_ed25519.pub' \
     || fail "config.local host: its IdentityFile was not applied"
-  [ "$(option "$out" identityagent)" = \
-    "$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock" ] \
+  [ "$(option "$out" identityagent)" = "$AGENT_SOCK" ] \
     || fail "config.local host: IdentityAgent is '$(option "$out" identityagent)', but Host * should win"
   [ "$(option "$out" forwardagent)" = no ] \
     || fail "config.local host: ForwardAgent is not no, but Host * should win"

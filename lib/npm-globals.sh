@@ -12,8 +12,10 @@
 # modules/shell.nix stays the single source of truth for what is pinned.
 #
 # Contract, which tests/npm-globals.test.sh pins down:
-#   - a spec whose installed version already matches is skipped, so a rebuild
-#     with nothing to change touches the network zero times;
+#   - a spec whose installed version already matches and whose command is in
+#     <npm-prefix>/bin is skipped, so a rebuild with nothing to change touches
+#     the network zero times. The command is taken to have the package's name; a
+#     package that names it differently would be reinstalled on every rebuild;
 #   - anything else is installed at exactly the pinned version, into the given
 #     prefix;
 #   - a failed install warns and the script still succeeds, so a switch is
@@ -61,7 +63,8 @@ for spec in "$@"; do
   if [ -r "$manifest" ]; then
     have="$("$nodeBin/node" -p "require('$manifest').version" 2>/dev/null || true)"
   fi
-  if [ "$have" = "$want" ]; then
+  # -x follows the link npm puts in bin/, so a dangling one counts as missing.
+  if [ "$have" = "$want" ] && [ -x "$npmPrefix/bin/$name" ]; then
     continue
   fi
 

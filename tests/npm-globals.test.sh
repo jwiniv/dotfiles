@@ -11,6 +11,7 @@
 # promises README.md also states as fact:
 # - every pinned version already installed: not one npm call, so zero network;
 # - a differing version, and an absent package: installed at exactly the pin;
+# - a matching version whose command is missing: reinstalled at the pin;
 # - a failed install: warns, keeps going, and does not abort the switch;
 # - DRY_RUN: reports what it would install and installs nothing.
 # Plus: a miswired call from modules/shell.nix fails loudly instead of warning forever.
@@ -71,12 +72,17 @@ SHIM
   printf '%s\n' "$sb"
 }
 
-# Pretend <name> is installed at <version> in the sandbox prefix.
+# Pretend <name> is installed at <version> in the sandbox prefix, laid out the way
+# npm does it: a manifest, an entry point, and a relative link to it in bin/.
 install_fixture() {
   local sb=$1 name=$2 version=$3 dir
   dir="$sb/prefix/lib/node_modules/$name"
-  mkdir -p "$dir"
+  mkdir -p "$dir" "$sb/prefix/bin"
   printf '{ "name": "%s", "version": "%s" }\n' "$name" "$version" >"$dir/package.json"
+  printf '#!/bin/sh\n' >"$dir/cli.js"
+  chmod +x "$dir/cli.js"
+  ln -s "../lib/node_modules/$name/cli.js" "$sb/prefix/bin/$name"
+  [ -x "$sb/prefix/bin/$name" ] || fail "the fixture for $name has no working command"
 }
 
 # Run lib/npm-globals.sh in a sandbox.
@@ -217,6 +223,29 @@ test_unreadable_manifest_is_treated_as_not_installed() {
   pass "corrupt: an unreadable manifest counts as not installed, so the pin is installed"
 }
 
+# A matching manifest is only half an install: the agents run the command, so a
+# package whose bin/ link is gone or leads nowhere has to be put back.
+test_missing_command_is_reinstalled_at_the_pinned_version() {
+  local sb status broken
+  for broken in absent dangling not-executable; do
+    sb=$(make_sandbox)
+    install_fixture "$sb" gh-axi 0.1.35
+    install_fixture "$sb" lavish-axi 0.1.67
+    case $broken in
+      absent) rm "$sb/prefix/bin/gh-axi" ;;
+      dangling) rm "$sb/prefix/lib/node_modules/gh-axi/cli.js" ;;
+      not-executable) chmod -x "$sb/prefix/lib/node_modules/gh-axi/cli.js" ;;
+    esac
+    status=$(run_npm_globals "$sb" live gh-axi@0.1.35 lavish-axi@0.1.67)
+
+    [ "$status" = 0 ] || fail "the script failed repairing a command ($broken): $(sandbox_err "$sb")"
+    [ "$(npm_calls "$sb")" = "npm install --global --no-fund --no-audit gh-axi@0.1.35" ] \
+      || fail "command $broken: expected only gh-axi to be reinstalled at the pin, got: $(npm_calls "$sb")"
+  done
+
+  pass "missing command: a pinned version without a working command is reinstalled at the pin"
+}
+
 # --- promise 3: a failed install warns, it does not abort the switch ----------
 
 test_failed_install_warns_and_succeeds() {
@@ -245,6 +274,20 @@ test_failed_install_reports_the_version_it_kept() {
     "the warning did not report the version left in place"
 
   pass "offline: a failed upgrade reports the version it kept"
+}
+
+test_failed_repair_of_a_missing_command_warns_and_succeeds() {
+  local sb status
+  sb=$(make_sandbox 1)
+  install_fixture "$sb" gh-axi 0.1.35
+  rm "$sb/prefix/bin/gh-axi"
+  status=$(run_npm_globals "$sb" live gh-axi@0.1.35)
+
+  [ "$status" = 0 ] || fail "a failed repair aborted the activation: $(sandbox_err "$sb")"
+  assert_contains "$(sandbox_err "$sb")" "warning: could not install gh-axi@0.1.35 (offline?)" \
+    "a command that could not be restored did not warn"
+
+  pass "offline: a missing command that cannot be restored warns and lets the switch continue"
 }
 
 test_failed_install_does_not_stop_later_specs() {
@@ -279,6 +322,22 @@ test_dry_run_reports_and_installs_nothing() {
   [ ! -e "$sb/npm.env" ] || fail "npm ran under DRY_RUN"
 
   pass "dry run: DRY_RUN reports what it would install and installs nothing"
+}
+
+test_dry_run_reports_a_missing_command() {
+  local sb status
+  sb=$(make_sandbox)
+  install_fixture "$sb" gh-axi 0.1.35
+  rm "$sb/prefix/bin/gh-axi"
+  status=$(run_npm_globals "$sb" dry gh-axi@0.1.35)
+
+  [ "$status" = 0 ] || fail "the script failed under DRY_RUN: $(sandbox_err "$sb")"
+  assert_contains "$(sandbox_out "$sb")" "would install gh-axi@0.1.35 into $sb/prefix" \
+    "DRY_RUN did not report the missing command it would have restored"
+  [ -z "$(npm_calls "$sb")" ] \
+    || fail "DRY_RUN installed something: $(npm_calls "$sb")"
+
+  pass "dry run: a missing command is reported, not restored"
 }
 
 # --- promise 5: a miswired call fails loudly ----------------------------------
@@ -351,10 +410,13 @@ test_wrong_version_is_reinstalled_at_the_pinned_version
 test_newer_installed_version_is_pinned_back_down
 test_only_the_drifted_spec_is_installed
 test_unreadable_manifest_is_treated_as_not_installed
+test_missing_command_is_reinstalled_at_the_pinned_version
 test_failed_install_warns_and_succeeds
 test_failed_install_reports_the_version_it_kept
+test_failed_repair_of_a_missing_command_warns_and_succeeds
 test_failed_install_does_not_stop_later_specs
 test_dry_run_reports_and_installs_nothing
+test_dry_run_reports_a_missing_command
 test_swapped_directory_arguments_fail_loudly_and_install_nothing
 test_relative_npm_prefix_is_rejected
 test_node_bin_directory_without_node_is_rejected

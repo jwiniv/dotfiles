@@ -39,7 +39,8 @@ let
 
   # Agent CLIs published on npm but absent from nixpkgs. Pinned on purpose:
   # unpinned, a routine `./rebuild.sh` could silently change tool versions.
-  # Bump a version here, then run ./rebuild.sh.
+  # Bump a version here, then run ./rebuild.sh. Each package must install a command
+  # of its own name: lib/npm-globals.sh reinstalls any whose command is missing.
   npmGlobals = {
     "gh-axi" = "0.1.53";
     "chrome-devtools-axi" = "0.1.46";
@@ -109,9 +110,8 @@ in
       # The npm CLIs above are not in nixpkgs, so Home Manager installs them into the
       # writable prefix instead. The logic lives in lib/npm-globals.sh - a real script,
       # so tests/npm-globals.test.sh can execute it - and the pinned versions are passed
-      # in, so npmGlobals above stays the single source of truth. Version-guarded, so a
-      # rebuild with nothing to change touches the network zero times, and a failed
-      # install warns instead of aborting the switch.
+      # in, so npmGlobals above stays the single source of truth. What it skips, and
+      # what it does when an install fails, is the contract at the top of that script.
       home.activation.agentNpmCLIs = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         # DRY_RUN reaches activation from the caller's environment, already exported,
         # so this is a no-op today. It is here so that a Home Manager which set it as

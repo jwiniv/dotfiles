@@ -11,8 +11,8 @@
 #   the repo cloned to ~/.dotfiles itself, an unrelated real directory, and a
 #   real file - for both bootstrap.sh and rebuild.sh;
 # - the personalization matrix: username match, mismatch answered y, mismatch
-#   answered n, a valid machine name, an invalid machine name, and empty input
-#   keeping the configured default;
+#   answered n, mismatch at EOF or with stdin closed, a valid machine name, an
+#   invalid machine name, and empty input keeping the configured default;
 # - the git identity prompt: a new identity written to ~/.gitconfig.local, empty
 #   input keeping the identity already there, a name typed without an email, a
 #   malformed email taken as typed instead of aborting, a file holding only one
@@ -373,6 +373,43 @@ test_username_mismatch_declined_aborts() {
   [ -z "$(sandbox_calls "$sb")" ] || fail "bootstrap reached sudo after being declined"
 
   pass "personalize: a username mismatch answered n aborts without rewriting flake.nix"
+}
+
+test_username_mismatch_eof_aborts() {
+  local sb status
+  sb=$(make_sandbox)
+  set_flake_user "$sb" someoneelse
+  status=$(run_script "$sb" bootstrap.sh repo '')
+
+  [ "$status" != 0 ] || fail "bootstrap continued at EOF"
+  assert_contains "$(sandbox_out "$sb")" "Edit the single \"user = \" line" \
+    "bootstrap did not print the manual-edit guidance"
+  [ "$(flake_value "$sb" user)" = someoneelse ] \
+    || fail "EOF still rewrote the user line"
+  [ -z "$(sandbox_calls "$sb")" ] || fail "bootstrap reached sudo at EOF"
+
+  pass "personalize: a username mismatch at EOF aborts without rewriting flake.nix"
+}
+
+test_username_mismatch_closed_stdin_aborts() {
+  local sb status
+  sb=$(make_sandbox)
+  set_flake_user "$sb" someoneelse
+  # run_script always feeds a pipe, so close stdin in a launcher of our own.
+  # Unlike EOF, a closed stdin makes `read` fail without assigning its variable.
+  cat >"$sb/repo/closed-stdin.sh" <<'LAUNCHER'
+exec /bin/bash "$(dirname "$0")/bootstrap.sh" <&-
+LAUNCHER
+  status=$(run_script "$sb" closed-stdin.sh repo '')
+
+  [ "$status" != 0 ] || fail "bootstrap continued with stdin closed"
+  assert_contains "$(sandbox_out "$sb")" "Edit the single \"user = \" line" \
+    "bootstrap did not print the manual-edit guidance with stdin closed"
+  [ "$(flake_value "$sb" user)" = someoneelse ] \
+    || fail "a closed stdin still rewrote the user line"
+  [ -z "$(sandbox_calls "$sb")" ] || fail "bootstrap reached sudo with stdin closed"
+
+  pass "personalize: a username mismatch with stdin closed aborts without rewriting flake.nix"
 }
 
 test_machine_name_valid_is_written() {
@@ -1119,6 +1156,8 @@ test_rebuild_when_repo_already_is_dotfiles
 test_username_match_leaves_flake_alone
 test_username_mismatch_accepted_rewrites_flake
 test_username_mismatch_declined_aborts
+test_username_mismatch_eof_aborts
+test_username_mismatch_closed_stdin_aborts
 test_machine_name_valid_is_written
 test_machine_name_invalid_aborts
 test_machine_name_empty_keeps_default

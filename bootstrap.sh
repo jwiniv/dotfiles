@@ -47,7 +47,9 @@ if [ -z "$FLAKE_USER" ]; then
   exit 1
 elif [ "$FLAKE_USER" != "$REAL_USER" ]; then
   echo "    flake.nix is configured for user \"$FLAKE_USER\", but you are \"$REAL_USER\"."
-  read -r -p "    Rewrite flake.nix's \"user = \" line to \"$REAL_USER\"? [y/N] " REPLY
+  # With stdin closed, read fails without assigning REPLY, which set -u rejects.
+  REPLY=""
+  read -r -p "    Rewrite flake.nix's \"user = \" line to \"$REAL_USER\"? [y/N] " REPLY || true
   if [ "$REPLY" = "y" ] || [ "$REPLY" = "Y" ]; then
     sed -i '' -E "s/^([[:space:]]*user = \")[^\"]+(\";.*)/\1${REAL_USER}\2/" "$DIR/flake.nix"
     echo "    Updated. Review the change with: git diff flake.nix"

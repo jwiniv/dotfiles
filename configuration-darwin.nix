@@ -154,6 +154,7 @@
     ];
     casks = [
       "claude-code"
+      "codex"
       "ghostty"
       "1password"
       "1password-cli"
@@ -171,6 +172,7 @@
       "tailscale-app"
       "halloy"  # GUI IRC client
       "rex-app"  # Superlogical's Rex terminal; the formula named `rex` is an unrelated Perl tool
+      "zed"  # code editor
     ];
   };
 }

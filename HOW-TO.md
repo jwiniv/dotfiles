@@ -1162,6 +1162,7 @@ Or find the `casks` section (GUI apps):
 ```nix
 casks = [
   "claude-code"
+  "codex"
   "ghostty"
   # ...the rest of the existing casks...
   "my-app"  # <- add new cask here

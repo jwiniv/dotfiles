@@ -39,7 +39,8 @@ let
 
   # Agent CLIs published on npm but absent from nixpkgs. Pinned on purpose:
   # unpinned, a routine `./rebuild.sh` could silently change tool versions.
-  # Bump a version here, then run ./rebuild.sh.
+  # Bump a version here, then run ./rebuild.sh. Each package must install a command
+  # of its own name: lib/npm-globals.sh reinstalls any whose command is missing.
   npmGlobals = {
     "gh-axi" = "0.1.53";
     "chrome-devtools-axi" = "0.1.46";

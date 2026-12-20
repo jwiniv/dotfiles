@@ -306,8 +306,8 @@ has the steps.
 Pinning is deliberate. Unpinned, a routine rebuild could silently change a tool's behaviour
 underneath you; pinned, the version only moves when you change this file and commit it.
 
-The step is version-guarded, so a rebuild with nothing to change reads eight `package.json`
-files and makes no network calls. If an install does fail, for example on a machine with no
+The step is guarded, so a rebuild with nothing to change only checks each CLI's installed version
+and command, and makes no network calls. If an install does fail, for example on a machine with no
 network, it prints a warning and the switch continues rather than aborting.
 
 Three of the npm CLIs are not axi tools:

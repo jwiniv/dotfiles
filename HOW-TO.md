@@ -1238,6 +1238,9 @@ npmGlobals = {
 };
 ```
 
+A package you add must install a command with the same name as the package. One that doesn't would be
+reinstalled on every rebuild.
+
 The versions in the file are the live pins - read them there rather than from this guide.
 
 Check what versions are available first:
@@ -1254,8 +1257,8 @@ cd ~/.dotfiles
 ```
 
 **What it does:**
-- Compares each pinned version against what is already in `~/.npm-global`
-- Installs only the ones that differ, so an unchanged rebuild makes no network calls
+- Compares each pinned version against what is already in `~/.npm-global`, and checks that its command is there
+- Installs only the ones that differ or have lost their command, so an unchanged rebuild makes no network calls
 - Leaves the existing copy in place and prints a warning if an install fails
 
 Do NOT use `npm install -g` by hand to change one of these. The next `./rebuild.sh` will put

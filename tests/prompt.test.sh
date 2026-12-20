@@ -90,9 +90,10 @@ BRANCH=$(printf '\356\202\240')  # U+E0A0
 APPLE=$(printf '\357\205\271')   # U+F179
 
 # prompt <dir> <status> [--right]: the prompt with zsh's %{ %} wrappers
-# removed and ESC shown as "E", so it can be matched as plain text.
+# removed and ESC shown as "E", so it can be matched as plain text. TERM is set
+# because starship turns itself off under the TERM=dumb of a headless session.
 prompt() {
-  (cd "$1" && env -u STARSHIP_SESSION_KEY HOME="$SB_HOME" STARSHIP_CONFIG="$STARSHIP_TOML" \
+  (cd "$1" && env -u STARSHIP_SESSION_KEY TERM=xterm-256color HOME="$SB_HOME" STARSHIP_CONFIG="$STARSHIP_TOML" \
     STARSHIP_CACHE="$TMP_ROOT/cache" "$STARSHIP" prompt --status="$2" ${3:+"$3"}) \
     | sed -e 's/%{//g' -e 's/%}//g' | tr '\033' 'E'
 }

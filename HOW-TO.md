@@ -1490,13 +1490,15 @@ nix flake check --no-build
 
 ### Need to See Detailed Build Errors?
 
-Add `--show-trace` for more details:
+From the checkout whose rebuild failed, build it with `--show-trace`:
 
 ```bash
-sudo "$(command -v darwin-rebuild)" switch --flake ~/.dotfiles#mac --show-trace
+darwin-rebuild build --flake .#mac --show-trace
 ```
 
 **What it does:**
+- Builds the checkout you are in without applying it. Don't use `~/.dotfiles` here: a failed
+  rebuild puts that link back to its previous target, which may be a different checkout
 - Shows the full stack trace if something fails
 - Helps identify where the error occurred
 

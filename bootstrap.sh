@@ -181,7 +181,7 @@ fi
 echo "==> Step 6: first build and switch"
 # darwin-rebuild doesn't exist yet on a fresh machine, so run it straight from
 # the flake this once. After this, rebuild.sh works normally.
-# This fetches the darwin-rebuild tool from the nix-darwin-26.05 release branch,
+# This fetches the darwin-rebuild tool from the nix-darwin-26.11 release branch,
 # not the exact flake.lock revision. The system config it applies is still
 # pinned by this repo's flake.lock.
 # sudo resets PATH to a secure default that excludes /nix/.../bin, so a freshly
@@ -201,7 +201,7 @@ fi
 # "mac" is the flake output name, a stable config identifier. It is deliberately
 # separate from the machine name set in step 4; if you rename it, change it in
 # flake.nix and rebuild.sh too.
-sudo "$NIX_BIN" run github:nix-darwin/nix-darwin/nix-darwin-26.05#darwin-rebuild -- \
+sudo "$NIX_BIN" run github:nix-darwin/nix-darwin/nix-darwin-26.11#darwin-rebuild -- \
   switch --flake ~/.dotfiles#mac
 
 # Only now is the answer final: the switch is what installs modules/shell.nix's include

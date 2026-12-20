@@ -10,7 +10,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 . "$DIR/lib/mas-apps.sh"
 
 # Refuse before sudo, not after: the switch below builds ~/.dotfiles#mac.
-dotfiles_link_apply "$DIR"
+dotfiles_link_check "$DIR" >/dev/null
 
 # The other thing worth refusing before sudo. Checking `command -v` here and
 # then writing `sudo darwin-rebuild` would guard a different command than the
@@ -39,7 +39,7 @@ fi
 # exit status is kept and re-raised, so a report can neither fail a good rebuild
 # nor hide a failed one.
 STATUS=0
-sudo "$DARWIN_REBUILD_BIN" switch --flake ~/.dotfiles#mac || STATUS=$?
+dotfiles_link_switch "$DIR" sudo "$DARWIN_REBUILD_BIN" switch --flake ~/.dotfiles#mac || STATUS=$?
 
 if [ "$STATUS" = 0 ]; then
   # `missing-only`: this runs on every single switch, so it speaks only about a

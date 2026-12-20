@@ -90,13 +90,12 @@ keep. [Make it yours](README.md#make-it-yours) in README.md explains why this re
 
 **What it does (step by step):**
 
-1. **Installs Determinate Nix** (if not already installed)
+1. **Checks `~/.dotfiles`**
+   - Stops if a real file or directory other than this repo occupies that path
+
+2. **Installs Determinate Nix** (if not already installed)
    - Downloads and runs the Nix installer
    - Creates `/nix` directory for Nix packages
-
-2. **Symlinks the repo to `~/.dotfiles`**
-   - Creates a shortcut from your home directory to this repo
-   - Allows your config files to be edited in place without rebuilding
 
 3. **Checks and fixes username**
    - Compares the `user = "jwiv"` in `flake.nix` with your actual macOS username
@@ -113,6 +112,7 @@ keep. [Make it yours](README.md#make-it-yours) in README.md explains why this re
    - The identity goes to `~/.gitconfig.local`, outside this repo, never into the tracked config
 
 6. **Runs the first build**
+   - Points `~/.dotfiles` at this repo once all checks pass
    - Executes `darwin-rebuild switch` to apply your configuration
    - Installs packages, configures system settings, creates symlinks
    - This takes 5-15 minutes depending on your internet and machine

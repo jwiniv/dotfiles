@@ -15,7 +15,8 @@
 # - its ~/.zshrc, starship.toml and session variables are the MacBook's, home
 #   folder aside, and its git config is the MacBook's without the signing;
 # - with no clone, activation puts writable copies of Claude Code's settings
-#   and lazy.nvim's lock file in place, leaves an unchanged copy alone,
+#   and lazy.nvim's lock file in place, leaves an unchanged copy alone (giving
+#   back write access it lost, without touching the backup),
 #   replaces a link an earlier generation left, and keeps a changed file as
 #   <file>.dotfiles-backup;
 # - lazy.nvim installs the pinned plugins from that layout without failing on
@@ -220,6 +221,17 @@ test_writable_copies() {
   cmp -s "$settings" "$ROOT/home/.claude/settings.json" || fail "a switch did not restore the pinned settings.json"
   grep -q 'opus\[1m\]' "$settings.dotfiles-backup" \
     || fail "the settings.json a switch replaced was not kept as settings.json.dotfiles-backup"
+
+  # A pinned copy that lost its write permission gets it back, and the backup
+  # of the last change is not rotated away by a copy that never changed.
+  chmod a-w "$settings" "$lock"
+  write_copies
+  for f in "$settings" "$lock"; do
+    [ -w "$f" ] || fail "a switch left the unchanged but read-only $f unwritable"
+  done
+  grep -q 'opus\[1m\]' "$settings.dotfiles-backup" \
+    || fail "restoring write access to settings.json rotated its backup away"
+  [ ! -e "$lock.dotfiles-backup" ] || fail "restoring write access to lazy-lock.json left a backup"
 
   # A link an earlier generation left is replaced, and its target untouched.
   rm -f "$lock"

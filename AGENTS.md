@@ -46,10 +46,11 @@ Deliberate decisions in this repo - do NOT silently revert them:
 - Tests live in `tests/` and run with `./tests/run.sh` (`--strict` fails on any skipped check).
   A check that could not run must report `skip -`, never `ok -`; CI runs the strict form, so a
   new environment-dependent test needs its dependency added to `.github/workflows/ci.yml`.
-- The `nixpkgs` input in `flake.nix` tracks `nixpkgs-26.05-darwin`, not `release-26.05`. The
-  darwin branch only advances to commits whose Darwin jobset finished building, so the binary
-  cache is reliable and `./rebuild.sh` does not fall back to compiling from source. It lags the
-  release branch by design; do not "modernize" it back to the generic branch.
+- The `nixpkgs` input in `flake.nix` tracks the `nixpkgs-26.11` channel, not `release-26.11`. The
+  channel only advances to commits whose release-critical builds passed, Darwin's included, so the
+  binary cache is reliable and `./rebuild.sh` does not fall back to compiling from source. It lags
+  the release branch by design; do not "modernize" it to `release-*`. There is no `-darwin` variant
+  to go back to: 26.11 removed the `nixpkgs-<version>-darwin` channels in favor of `nixpkgs-<version>`.
   `tests/nixpkgs-channel.test.sh` guards this by asking channels.nixos.org and cache.nixos.org.
 - The `model` in `home/.claude/settings.json` is the repo owner's deliberate default for every
   Claude Code session on the machine. Keep the short alias form (a dated model id rots); do not

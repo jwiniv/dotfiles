@@ -34,8 +34,8 @@ has_substitute() {
 # flake.lock is the pinned, machine-consumed artifact that records which ref
 # `nix flake update` follows, so it is parsed as JSON rather than scanned. What
 # the check asserts is external: that channels.nixos.org publishes a revision
-# for that ref. `release-26.05` does not have one - it is just a git branch
-# that advances ahead of the Darwin jobset - which is exactly the state that
+# for that ref. `release-26.11` does not have one - it is just a git branch
+# that advances ahead of the channel's builds - which is exactly the state that
 # used to send ./rebuild.sh off to compile.
 
 test_nixpkgs_input_tracks_a_published_channel() {
@@ -72,13 +72,14 @@ test_nixpkgs_input_tracks_a_published_channel() {
 
 # --- everything nixpkgs supplies must come prebuilt ---------------------------
 #
-# The point of tracking the darwin channel is that a rebuild fetches instead of
+# The point of tracking a channel is that a rebuild fetches instead of
 # compiles. This evaluates the flake - nix itself, on this machine's real host
 # platform - down to the store paths the configuration installs, keeps the ones
 # nixpkgs defines (Home Manager's own generated derivations are config-local
-# and are never in any cache), and asks cache.nixos.org for each. Tracking a
-# channel that was never built for this platform - the Linux `nixpkgs-26.05`,
-# say - fails here.
+# and are never in any cache), and asks cache.nixos.org for each. The
+# channel cannot vouch for this alone: since 26.11 there is no Darwin-specific
+# one, and `nixpkgs-26.11` waits only for a set of release-critical builds
+# across all platforms, not for every package this configuration installs.
 
 test_nixpkgs_supplied_packages_are_all_prebuilt() {
   local paths path missing=0 count=0

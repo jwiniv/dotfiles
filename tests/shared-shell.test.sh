@@ -148,8 +148,8 @@ test_shell_matches_the_macbook() {
   local mac_vars other_vars key
   same_but_account "$MAC_FILES/.zshrc" "$OTHER_FILES/.zshrc" ".zshrc"
   same_but_account "$MAC_FILES/.config/starship.toml" "$OTHER_FILES/.config/starship.toml" "starship.toml"
-  mac_vars=$(sed -nE 's/^\. "(.*hm-session-vars\.sh)"$/\1/p' "$MAC_FILES/.zshenv")
-  other_vars=$(sed -nE 's/^\. "(.*hm-session-vars\.sh)"$/\1/p' "$OTHER_FILES/.zshenv")
+  mac_vars=$(sed -nE 's/^ *\. "(.*hm-session-vars\.sh)"$/\1/p' "$MAC_FILES/.zshenv")
+  other_vars=$(sed -nE 's/^ *\. "(.*hm-session-vars\.sh)"$/\1/p' "$OTHER_FILES/.zshenv")
   [ -f "$mac_vars" ] && [ -f "$other_vars" ] \
     || fail "could not find the session variables ~/.zshenv sources"
   same_but_account "$mac_vars" "$other_vars" "the session variables"

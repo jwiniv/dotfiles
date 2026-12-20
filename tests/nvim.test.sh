@@ -165,13 +165,12 @@ test_a_file_that_does_not_load_is_named() {
 # spec tree, so `require('lazy').plugins()` is the managed set as lazy itself
 # understands it - no second invocation, and nothing here to drift out of step
 # with lazy's grammar. The names are compared both ways, and then the
-# checked-out revision of every plugin lazy INSTALLS against the commit its lock
+# checked-out revision of every plugin, including lazy.nvim, against the commit its lock
 # entry names. That last one is not redundant: a pin lazy cannot check out still
 # leaves the branch head cloned and installed, so every other assertion here
 # passes while the machine runs a revision the repo does not pin - and lazy then
 # writes what it actually got over the tracked lock, through the out-of-store
-# ~/.config/nvim symlink. lazy.nvim itself is the one plugin lazy does not
-# install, and the exemption is explained beside it in the probe.
+# ~/.config/nvim symlink.
 #
 # The orphan half has a cost, accepted rather than overlooked: lazy keeps lock
 # entries for disabled plugins on purpose (manage/lock.lua), so that re-enabling
@@ -209,6 +208,7 @@ test_markdown_plugins_and_pins_in_a_real_session() {
     skip "nvim render-markdown extmark check (nvim not found)"
     skip "nvim lazy-lock.json pin check (nvim not found)"
     skip "nvim lazy-lock.json revision check (nvim not found)"
+    skip "nvim native gd check (nvim not found)"
     return 0
   fi
   if ! command -v git >/dev/null 2>&1; then
@@ -216,6 +216,7 @@ test_markdown_plugins_and_pins_in_a_real_session() {
     skip "nvim render-markdown extmark check (git not found)"
     skip "nvim lazy-lock.json pin check (git not found)"
     skip "nvim lazy-lock.json revision check (git not found)"
+    skip "nvim native gd check (git not found)"
     return 0
   fi
 
@@ -279,36 +280,11 @@ end
 
 -- Naming the same plugins is not the same as running the pinned revision: a
 -- commit lazy cannot check out leaves the branch head cloned and installed, so
--- the name comparison alone would pass. Ask git what is actually there. Three
--- reads reach into lazy internals - the two modules, and the `lazy.core.config`
--- field the exemption below is built on - so all three are guarded: if any of
--- them moves in a future lazy release, say which, and let the run report an
--- honest skip rather than blame lazy for answering nothing. The field needs its
--- own guard, not just the module load: a `lazy.core.config` that no longer
--- carries `me` would leave the exemption resolving to nil, and lazy.nvim's own
--- revision would then be compared - going red the next time upstream moves the
--- `stable` tag, which is the exact failure the exemption exists to prevent.
+-- the name comparison alone would pass. Ask git what is actually there.
 local has_git, git = pcall(require, 'lazy.manage.git')
-local has_config, lazy_config = pcall(require, 'lazy.core.config')
-local no_revisions
 if not has_git then
-  no_revisions = 'lazy.manage.git could not be required'
-elseif not has_config then
-  no_revisions = 'lazy.core.config could not be required'
-elseif type(lazy_config.me) ~= 'string' then
-  no_revisions = 'lazy.core.config.me is not a path, so lazy.nvim could not be exempted'
+  out:write('norevision lazy.manage.git could not be required\n')
 end
-if no_revisions then
-  out:write('norevision ' .. no_revisions .. '\n')
-end
-
--- lazy.nvim's own revision is not lazy's to set, so it is exempt from this one
--- comparison: lua/plugin.lua bootstraps it with `--branch=stable`, and
--- Manage.install skips any plugin already installed with no build, so the
--- checkout step never runs for lazy itself. Comparing it would go red the day
--- upstream moves that tag, on a change that touched nothing here. The name
--- comparison below still covers it, in both directions.
-local lazy_dir = not no_revisions and lazy_config.me or nil
 
 local managed = {}
 local count = 0
@@ -316,7 +292,7 @@ for _, plugin in ipairs(require('lazy').plugins()) do
   managed[plugin.name] = true
   count = count + 1
   local pin = lock[plugin.name]
-  if pin ~= nil and not no_revisions and plugin.dir ~= lazy_dir then
+  if pin ~= nil and has_git then
     local readable, info = pcall(git.info, plugin.dir)
     if not readable or type(info) ~= 'table' or type(info.commit) ~= 'string' then
       out:write('unreadable ' .. plugin.name .. '\n')
@@ -337,6 +313,12 @@ for name in pairs(lock) do
     out:write('orphaned ' .. name .. '\n')
   end
 end
+vim.cmd('enew!')
+vim.bo.filetype = 'lua'
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'local value = 1', 'print(value)' })
+vim.api.nvim_win_set_cursor(0, { 2, 6 })
+vim.cmd('normal gd')
+out:write('gd ' .. vim.fn.line('.') .. '\n')
 out:close()
 LUA
 
@@ -373,6 +355,7 @@ MD
     skip "nvim render-markdown extmark check (lazy.nvim could not be installed)"
     skip "nvim lazy-lock.json pin check (lazy.nvim could not be installed)"
     skip "nvim lazy-lock.json revision check (lazy.nvim could not be installed)"
+    skip "nvim native gd check (lazy.nvim could not be installed)"
     return 0
   fi
 
@@ -398,6 +381,9 @@ MD
   if [ ! -f "$session/probe.txt" ]; then
     fail "nvim session: the session recorded no result: $evidence"
   fi
+  grep -qx 'gd 1' "$session/probe.txt" || fail "nvim: gd did not jump to the local declaration without an LSP"
+  pass "nvim: gd finds a local declaration without an LSP"
+  diff "$NVIM_CONFIG/lazy-lock.json" "$config/nvim/lazy-lock.json" || fail "nvim changed lazy-lock.json on first launch"
   outcome=$(awk '$1 == "toggle" { print $2 }' "$session/probe.txt")
   exists=$(awk '$1 == "toggle" { print $3 }' "$session/probe.txt")
   rendered=$(awk '$1 == "rendered" { print $2 }' "$session/probe.txt")
@@ -454,7 +440,7 @@ MD
     return 0
   fi
 
-  pass "nvim: every plugin lazy installs is checked out at the revision lazy-lock.json pins"
+  pass "nvim: every plugin is checked out at the revision lazy-lock.json pins"
 }
 
 test_plugin_files_are_loadable

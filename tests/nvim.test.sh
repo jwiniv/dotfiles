@@ -165,13 +165,12 @@ test_a_file_that_does_not_load_is_named() {
 # spec tree, so `require('lazy').plugins()` is the managed set as lazy itself
 # understands it - no second invocation, and nothing here to drift out of step
 # with lazy's grammar. The names are compared both ways, and then the
-# checked-out revision of every plugin lazy INSTALLS against the commit its lock
+# checked-out revision of every plugin, including lazy.nvim, against the commit its lock
 # entry names. That last one is not redundant: a pin lazy cannot check out still
 # leaves the branch head cloned and installed, so every other assertion here
 # passes while the machine runs a revision the repo does not pin - and lazy then
 # writes what it actually got over the tracked lock, through the out-of-store
-# ~/.config/nvim symlink. lazy.nvim itself is the one plugin lazy does not
-# install, and the exemption is explained beside it in the probe.
+# ~/.config/nvim symlink.
 #
 # The orphan half has a cost, accepted rather than overlooked: lazy keeps lock
 # entries for disabled plugins on purpose (manage/lock.lua), so that re-enabling
@@ -192,12 +191,17 @@ test_a_file_that_does_not_load_is_named() {
 # its npm dependency tree on every run would be cost with no coverage behind it.
 # And the network calls are only half bounded: lazy caps its own git tasks at
 # 120 seconds (`Config.options.git.timeout`), which covers the plugin clones,
-# but not lazy.nvim's own bootstrap in home/.config/nvim/lua/plugin.lua - a
-# plain `vim.fn.system` git clone with no timer of its own, which would block
-# nvim's startup indefinitely on a stalled connection. The `timeout-minutes` on
+# but not lazy.nvim's own bootstrap in home/.config/nvim/lua/plugin.lua - plain
+# `vim.fn.system` git clone and checkout calls with no timer of their own, which
+# would block nvim's startup indefinitely on a stalled connection. The `timeout-minutes` on
 # CI's `test` job is what bounds that one, and a local run can be interrupted.
 # The suite builds no timer of its own because macOS ships no `timeout`, so
 # capping these calls here would mean building one inside nvim.
+
+scratch_git() {
+  git -c user.name=test -c user.email=test@example.invalid \
+    -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"
+}
 
 test_markdown_plugins_and_pins_in_a_real_session() {
   local session config data mkdp evidence
@@ -209,6 +213,8 @@ test_markdown_plugins_and_pins_in_a_real_session() {
     skip "nvim render-markdown extmark check (nvim not found)"
     skip "nvim lazy-lock.json pin check (nvim not found)"
     skip "nvim lazy-lock.json revision check (nvim not found)"
+    skip "nvim native gd check (nvim not found)"
+    skip "nvim LSP gd check (nvim not found)"
     return 0
   fi
   if ! command -v git >/dev/null 2>&1; then
@@ -216,6 +222,8 @@ test_markdown_plugins_and_pins_in_a_real_session() {
     skip "nvim render-markdown extmark check (git not found)"
     skip "nvim lazy-lock.json pin check (git not found)"
     skip "nvim lazy-lock.json revision check (git not found)"
+    skip "nvim native gd check (git not found)"
+    skip "nvim LSP gd check (git not found)"
     return 0
   fi
 
@@ -279,36 +287,11 @@ end
 
 -- Naming the same plugins is not the same as running the pinned revision: a
 -- commit lazy cannot check out leaves the branch head cloned and installed, so
--- the name comparison alone would pass. Ask git what is actually there. Three
--- reads reach into lazy internals - the two modules, and the `lazy.core.config`
--- field the exemption below is built on - so all three are guarded: if any of
--- them moves in a future lazy release, say which, and let the run report an
--- honest skip rather than blame lazy for answering nothing. The field needs its
--- own guard, not just the module load: a `lazy.core.config` that no longer
--- carries `me` would leave the exemption resolving to nil, and lazy.nvim's own
--- revision would then be compared - going red the next time upstream moves the
--- `stable` tag, which is the exact failure the exemption exists to prevent.
+-- the name comparison alone would pass. Ask git what is actually there.
 local has_git, git = pcall(require, 'lazy.manage.git')
-local has_config, lazy_config = pcall(require, 'lazy.core.config')
-local no_revisions
 if not has_git then
-  no_revisions = 'lazy.manage.git could not be required'
-elseif not has_config then
-  no_revisions = 'lazy.core.config could not be required'
-elseif type(lazy_config.me) ~= 'string' then
-  no_revisions = 'lazy.core.config.me is not a path, so lazy.nvim could not be exempted'
+  out:write('norevision lazy.manage.git could not be required\n')
 end
-if no_revisions then
-  out:write('norevision ' .. no_revisions .. '\n')
-end
-
--- lazy.nvim's own revision is not lazy's to set, so it is exempt from this one
--- comparison: lua/plugin.lua bootstraps it with `--branch=stable`, and
--- Manage.install skips any plugin already installed with no build, so the
--- checkout step never runs for lazy itself. Comparing it would go red the day
--- upstream moves that tag, on a change that touched nothing here. The name
--- comparison below still covers it, in both directions.
-local lazy_dir = not no_revisions and lazy_config.me or nil
 
 local managed = {}
 local count = 0
@@ -316,7 +299,7 @@ for _, plugin in ipairs(require('lazy').plugins()) do
   managed[plugin.name] = true
   count = count + 1
   local pin = lock[plugin.name]
-  if pin ~= nil and not no_revisions and plugin.dir ~= lazy_dir then
+  if pin ~= nil and has_git then
     local readable, info = pcall(git.info, plugin.dir)
     if not readable or type(info) ~= 'table' or type(info.commit) ~= 'string' then
       out:write('unreadable ' .. plugin.name .. '\n')
@@ -337,6 +320,51 @@ for name in pairs(lock) do
     out:write('orphaned ' .. name .. '\n')
   end
 end
+vim.cmd('enew!')
+vim.bo.filetype = 'lua'
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'local value = 1', 'print(value)' })
+vim.api.nvim_win_set_cursor(0, { 2, 6 })
+vim.cmd('normal gd')
+out:write('gd ' .. vim.fn.line('.') .. '\n')
+
+local function attach(name, capabilities)
+  local attached = false
+  vim.api.nvim_create_autocmd('LspAttach', { once = true, callback = function() attached = true end })
+  local id = vim.lsp.start({
+    name = name,
+    cmd = function(dispatchers)
+      local closing = false
+      local function stop()
+        closing = true
+        dispatchers.on_exit(0, 0)
+      end
+      return {
+        request = function(method, _, callback)
+          callback(nil, method == 'initialize' and { capabilities = capabilities } or nil)
+          return true, 1
+        end,
+        notify = function(method)
+          if method == 'exit' then stop() end
+          return true
+        end,
+        is_closing = function() return closing end,
+        terminate = stop,
+      }
+    end,
+  })
+  assert(vim.wait(5000, function() return attached end, 10), name .. ' did not attach')
+  return id
+end
+local function record_gd(state)
+  local scope = vim.fn.maparg('gd', 'n', false, true).buffer == 1 and 'buffer' or 'native'
+  out:write('gd-' .. state .. ' ' .. scope .. '\n')
+end
+attach('without-definitions', {})
+record_gd('unsupported')
+local supporting = attach('with-definitions', { definitionProvider = true })
+record_gd('supported')
+vim.lsp.buf_detach_client(0, supporting)
+record_gd('detached')
 out:close()
 LUA
 
@@ -359,20 +387,37 @@ local x = 1
 | 1 | 2 |
 MD
 
-  env XDG_CONFIG_HOME="$config" XDG_DATA_HOME="$data" XDG_STATE_HOME="$session/state" \
-    XDG_CACHE_HOME="$session/cache" SHELL=/usr/bin/true \
-    nvim --headless -c 'quitall!' >"$session/install.log" 2>&1
+  # The first launch is the editor of `git commit -a` in a linked worktree, where
+  # git exports both GIT_DIR and GIT_INDEX_FILE for the user's own repository.
+  {
+    git init -q "$session/repo" \
+      && printf 'before\n' >"$session/repo/file" \
+      && git -C "$session/repo" add file \
+      && scratch_git -C "$session/repo" commit -qm base \
+      && git -C "$session/repo" worktree add -q --detach "$session/worktree" \
+      && printf 'after\n' >"$session/worktree/file"
+  } >"$session/repo.log" 2>&1 \
+    || fail "could not create the git worktree fixture: $(cat "$session/repo.log")"
 
-  # lua/plugin.lua clones lazy.nvim before it asks lazy for anything, so its
-  # presence is this run's proof that git and the network worked. Past that
-  # point a missing markdown-preview.nvim is a defect in the spec, not an
-  # environment this check could not run in.
+  XDG_CONFIG_HOME="$config" XDG_DATA_HOME="$data" XDG_STATE_HOME="$session/state" \
+    XDG_CACHE_HOME="$session/cache" SHELL=/usr/bin/true \
+    GIT_EDITOR="nvim --headless -c 'quitall!'" \
+    scratch_git -C "$session/worktree" commit -a >"$session/install.log" 2>&1
+
+  # Only a failed clone means git or the network did not work. Any other reason
+  # for lazy.nvim to be missing, such as a bad pin, is a defect in this
+  # repository, and so is a missing markdown-preview.nvim once lazy is there.
   mkdp=$data/nvim/lazy/markdown-preview.nvim
   if [ ! -d "$data/nvim/lazy/lazy.nvim" ]; then
+    if ! grep -q 'lazy.nvim clone failed' "$session/install.log"; then
+      fail "nvim: lazy.nvim was not installed on first launch: $(cat "$session/install.log")"
+    fi
     skip "nvim markdown preview command check (lazy.nvim could not be installed)"
     skip "nvim render-markdown extmark check (lazy.nvim could not be installed)"
     skip "nvim lazy-lock.json pin check (lazy.nvim could not be installed)"
     skip "nvim lazy-lock.json revision check (lazy.nvim could not be installed)"
+    skip "nvim native gd check (lazy.nvim could not be installed)"
+    skip "nvim LSP gd check (lazy.nvim could not be installed)"
     return 0
   fi
 
@@ -398,6 +443,16 @@ MD
   if [ ! -f "$session/probe.txt" ]; then
     fail "nvim session: the session recorded no result: $evidence"
   fi
+  grep -qx 'gd 1' "$session/probe.txt" || fail "nvim: gd did not jump to the local declaration without an LSP"
+  pass "nvim: gd finds a local declaration without an LSP"
+  grep -qx 'gd-unsupported native' "$session/probe.txt" \
+    || fail "nvim: a client without definition support replaced native gd: $evidence"
+  grep -qx 'gd-supported buffer' "$session/probe.txt" \
+    || fail "nvim: gd is not mapped for a client that supports definitions: $evidence"
+  grep -qx 'gd-detached native' "$session/probe.txt" \
+    || fail "nvim: native gd did not return after the definition client detached: $evidence"
+  pass "nvim: gd is mapped only while a client that supports definitions is attached"
+  diff "$NVIM_CONFIG/lazy-lock.json" "$config/nvim/lazy-lock.json" || fail "nvim changed lazy-lock.json on first launch"
   outcome=$(awk '$1 == "toggle" { print $2 }' "$session/probe.txt")
   exists=$(awk '$1 == "toggle" { print $3 }' "$session/probe.txt")
   rendered=$(awk '$1 == "rendered" { print $2 }' "$session/probe.txt")
@@ -454,7 +509,7 @@ MD
     return 0
   fi
 
-  pass "nvim: every plugin lazy installs is checked out at the revision lazy-lock.json pins"
+  pass "nvim: every plugin is checked out at the revision lazy-lock.json pins"
 }
 
 test_plugin_files_are_loadable

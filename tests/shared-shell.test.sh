@@ -258,11 +258,7 @@ test_lazy_installs_from_the_store_layout() {
     "lazy.nvim could not write its lock file: $out"
   assert_not_contains "$out" "Error" "lazy.nvim failed to install from the store layout: $out"
   [ -d "$TMP_ROOT/nvim-data/nvim/lazy/lazy.nvim" ] || fail "lazy.nvim installed nothing: $out"
-  # Every plugin keeps its pin. lazy.nvim's own entry is exempt, as in
-  # tests/nvim.test.sh: lua/plugin.lua clones it from its `stable` branch, so
-  # lazy records whatever that is, here exactly as on the MacBook.
-  diff <(grep -v '"lazy.nvim":' "$ROOT/home/.config/nvim/lazy-lock.json") \
-    <(grep -v '"lazy.nvim":' "$nvim_dir/lazy-lock.json") >"$TMP_ROOT/lock.diff" \
+  diff "$ROOT/home/.config/nvim/lazy-lock.json" "$nvim_dir/lazy-lock.json" >"$TMP_ROOT/lock.diff" \
     || fail "installing the pinned plugins moved a pin in lazy-lock.json: $(cat "$TMP_ROOT/lock.diff")"
   pass "shared shell: lazy.nvim installs the pinned plugins and writes its lock file"
 }

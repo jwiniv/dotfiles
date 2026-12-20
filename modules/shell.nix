@@ -110,9 +110,8 @@ in
       # The npm CLIs above are not in nixpkgs, so Home Manager installs them into the
       # writable prefix instead. The logic lives in lib/npm-globals.sh - a real script,
       # so tests/npm-globals.test.sh can execute it - and the pinned versions are passed
-      # in, so npmGlobals above stays the single source of truth. Version-guarded, so a
-      # rebuild with nothing to change touches the network zero times, and a failed
-      # install warns instead of aborting the switch.
+      # in, so npmGlobals above stays the single source of truth. What it skips, and
+      # what it does when an install fails, is the contract at the top of that script.
       home.activation.agentNpmCLIs = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         # DRY_RUN reaches activation from the caller's environment, already exported,
         # so this is a no-op today. It is here so that a Home Manager which set it as

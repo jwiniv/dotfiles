@@ -375,6 +375,22 @@ test_username_mismatch_declined_aborts() {
   pass "personalize: a username mismatch answered n aborts without rewriting flake.nix"
 }
 
+test_username_mismatch_eof_aborts() {
+  local sb status
+  sb=$(make_sandbox)
+  set_flake_user "$sb" someoneelse
+  status=$(run_script "$sb" bootstrap.sh repo '')
+
+  [ "$status" != 0 ] || fail "bootstrap continued at EOF"
+  assert_contains "$(sandbox_out "$sb")" "Edit the single \"user = \" line" \
+    "bootstrap did not print the manual-edit guidance"
+  [ "$(flake_value "$sb" user)" = someoneelse ] \
+    || fail "EOF still rewrote the user line"
+  [ -z "$(sandbox_calls "$sb")" ] || fail "bootstrap reached sudo at EOF"
+
+  pass "personalize: a username mismatch at EOF aborts without rewriting flake.nix"
+}
+
 test_machine_name_valid_is_written() {
   local sb status
   sb=$(make_sandbox)
@@ -1119,6 +1135,7 @@ test_rebuild_when_repo_already_is_dotfiles
 test_username_match_leaves_flake_alone
 test_username_mismatch_accepted_rewrites_flake
 test_username_mismatch_declined_aborts
+test_username_mismatch_eof_aborts
 test_machine_name_valid_is_written
 test_machine_name_invalid_aborts
 test_machine_name_empty_keeps_default

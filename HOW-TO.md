@@ -984,8 +984,10 @@ rm -rf ~/.dotfiles/home/.config/herdr
 Files under `home/` are symlinked into place, so a pull updates your live config the moment it
 lands - no rebuild involved. Everything else - `home.nix`, `modules/shell.nix`, `configuration-darwin.nix`,
 `flake.nix`, `flake.lock`, package lists, macOS defaults, the pinned npm CLI versions - only
-takes effect after the switch. See "How the symlinks work" in README.md for why. A rebuild that
-had nothing to do is cheap and harmless, so when you are unsure, just run it.
+takes effect after the switch. See "How the symlinks work" in README.md for why. A rebuild is
+never a no-op, even with no configuration change: read the "Homebrew cleanup warning" under
+[Make it yours](README.md#make-it-yours) in README.md for what every switch does to Homebrew
+before you run it.
 
 **Check that the update applied**
 

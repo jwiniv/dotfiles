@@ -334,6 +334,11 @@ in
               run mkdir -p ${lib.escapeShellArg (dirOf "${home}/${rel}")}
               run rm -f ${dst}
               run ${pkgs.coreutils}/bin/install -m 0644 ${src} ${dst}
+            elif [ -O ${dst} ] && [ ! -w ${dst} ]; then
+              # The pinned bytes, but read-only: the program that rewrites the
+              # file could not. Only the mode is wrong, so the backup of the
+              # last change stays where it is.
+              run chmod u+w ${dst}
             fi
           '') writableCopies)
       );

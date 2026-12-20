@@ -130,10 +130,13 @@ everything already installed.
 - At the end: "==> Done. Use ./rebuild.sh for future changes." Only this line means the whole
   configuration was applied
 
-**Then rebuild once.** A Dock tile can show a question mark because the switch wrote the Dock before
-that app finished installing. The rebuild redraws it:
+**Then open a new terminal window and rebuild once from there.** A Dock tile can show a question
+mark because the switch wrote the Dock before that app finished installing, and the rebuild redraws
+it. It has to be a new terminal: the one that ran bootstrap started before the switch, so it cannot
+find `darwin-rebuild` and `./rebuild.sh` would stop there.
 
 ```bash
+cd ~/.dotfiles
 ./rebuild.sh
 ```
 
@@ -142,9 +145,9 @@ that app finished installing. The rebuild redraws it:
 These checks prove each piece landed where the rest of the guide expects it, before you build
 on it.
 
-Open a new terminal window first: session variables such as `EDITOR` only reach shells started
-after the switch, so the terminal that ran bootstrap prints nothing for them. A terminal opened
-before the switch also keeps showing the old machine name in its prompt.
+Stay in the new terminal window you opened at the end of Step 3, not the one that ran bootstrap:
+session variables such as `EDITOR` only reach shells started after the switch, so the old terminal
+prints nothing for them. It also keeps showing the old machine name in its prompt.
 
 Check the default editor, which git and other tools open for messages:
 
@@ -265,11 +268,26 @@ its sections (General, Security, Developer and more) down the left side.
     every Mac:
 
     ```bash
-    op read "op://Personal/mbp/public key" > ~/.ssh/device_ed25519.pub
+    (
+      set -e
+      new=$(mktemp ~/.ssh/device_ed25519.pub.XXXXXX)
+      trap 'rm -f "$new"' EXIT
+      op read "op://Personal/mbp/public key" > "$new"
+      grep -q '^ssh-ed25519 ' "$new"
+      old=~/.ssh/device_ed25519.pub
+      if [ -e "$old" ]; then cp -p "$old" "$old.bak.$(date +%Y%m%d%H%M%S)"; fi
+      mv "$new" "$old"
+      echo "Saved $old"
+    )
     ```
 
     Replace `Personal` with the vault and `mbp` with the item's title. The file holds only the
     public key - the private key never leaves 1Password.
+
+    **Expected output:** `Saved` and the path. The block writes to a private temporary file first
+    and installs it only if `op` succeeded and returned an Ed25519 public key, so without that line
+    nothing was changed. A file that was already there is kept beside it as
+    `device_ed25519.pub.bak.<time>`.
 11. Verify the fingerprint of the file you just wrote:
 
     ```bash
@@ -332,11 +350,27 @@ it in [Retire the Old Mac](#retire-the-old-mac).
     repo live in `~/.ssh/config.local`, which `home/.ssh/config` includes and ssh skips when it
     does not exist. Nothing in this repo creates, changes or deletes it. Its master copy is a
     1Password Secure Note titled `SSH config.local` in the Personal vault, with the file's
-    contents as the note's text. Restore it with the same `op read` as step 10:
+    contents as the note's text. Restore it the same careful way as step 10:
 
     ```bash
-    op read "op://Personal/SSH config.local/notesPlain" > ~/.ssh/config.local && chmod 600 ~/.ssh/config.local
+    (
+      set -e
+      new=$(mktemp ~/.ssh/config.local.XXXXXX)
+      trap 'rm -f "$new"' EXIT
+      op read "op://Personal/SSH config.local/notesPlain" > "$new"
+      grep -qi '^[[:space:]]*Host[[:space:]]' "$new"
+      ssh -G -F "$new" example > /dev/null
+      old=~/.ssh/config.local
+      if [ -e "$old" ]; then cp -p "$old" "$old.bak.$(date +%Y%m%d%H%M%S)"; fi
+      mv "$new" "$old"
+      echo "Saved $old"
+    )
     ```
+
+    **Expected output:** `Saved` and the path. Without that line nothing was changed: `op` failed,
+    or the note has no `Host` line or is not a valid SSH config. Only your account can read the new
+    file. If this Mac already had a `config.local`, it is kept as `config.local.bak.<time>`; copy any
+    host that only it has into the new file.
 
     Each host there is an ordinary `Host` block; the 1Password agent and the no-forwarding
     default come from `home/.ssh/config`, so a host needs only its own name, user and key:
@@ -904,16 +938,37 @@ mv ~/.config/opencode/plugins/axi-lavish-axi.js ~/.config/opencode/plugins/axi-l
 **One-time move before the first rebuild that manages the SSH client config**
 
 `~/.ssh/config` is now a link to the tracked `home/.ssh/config`, so a hand-written one stops the
-switch the same way. Copy any host it has that the tracked file lacks into `home/.ssh/config`,
-then move it aside once, before that first `./rebuild.sh` (nothing else under `~/.ssh` is touched):
+switch the same way. Move it aside once, before that first `./rebuild.sh` (nothing else under
+`~/.ssh` is touched):
 
 ```bash
 mv ~/.ssh/config ~/.ssh/config.bak
 ```
 
+Then open `~/.ssh/config.local` in an editor and copy in each `Host` block from `config.bak` that the
+tracked file lacks, below anything already there:
+
+```bash
+nano ~/.ssh/config.local
+chmod 600 ~/.ssh/config.local
+```
+
+That file stays on this Mac and the tracked config includes it, so the hosts keep working. Do not
+put them in `home/.ssh/config`: this repo is public, and the next `git add .` would stage their
+names, addresses and usernames for it. Only a host you have decided to make public belongs there.
+Save the private ones for your next Mac too: step 16 of
+[Step 6](#step-6-set-up-this-macs-ssh-key) covers the 1Password note that holds the master copy.
+
+**What to do with the `.bak` copies from both moves**
+
 `mv` reports `No such file or directory` for a path the machine never had - nothing to move
-there. Copy anything you want to keep from the `.bak` copies into the tracked files under `home/`
-(or into `ignores` in `modules/shell.nix`), then delete them.
+there. Before you delete a `.bak` copy, keep what you still want from it:
+
+- SSH hosts go in `~/.ssh/config.local`, as above. Delete `config.bak` once each host connects
+- Anything else private, such as a work hostname, an account name, a token or an internal path, stays
+  out of this repo
+- Only settings you are happy to publish go in the matching tracked file under `home/` (or `ignores`
+  in `modules/shell.nix`). Read `git diff` before you commit them
 
 **One-time cleanup after the rebuild that removes Herdr**
 
@@ -1304,28 +1359,56 @@ python3 --version
 #### One-time: remove a python.org installer Python
 
 A python.org framework install puts a second `python3` in `/usr/local/bin`. Remove it once
-Nix's Python is in place so the two don't compete. Every step needs `sudo`. Replace `3.13` with
-the version you installed (`ls /Library/Frameworks/Python.framework/Versions`):
+Nix's Python is in place so the two don't compete. These steps remove one version and leave any
+other python.org version installed.
+
+First list what is there. The second folder exists only if a free-threaded Python was installed:
 
 ```bash
-# the framework itself (and the free-threaded one, if it was installed)
-sudo rm -rf /Library/Frameworks/Python.framework /Library/Frameworks/PythonT.framework
-
-# the "Python 3.13" folder in /Applications (IDLE, Python Launcher)
-sudo rm -rf "/Applications/Python 3.13"
-
-# the /usr/local/bin links that point into either framework, and only those
-for f in /usr/local/bin/*; do
-  case "$(readlink "$f")" in
-    *Library/Frameworks/Python.framework/*|*Library/Frameworks/PythonT.framework/*) sudo rm "$f" ;;
-  esac
-done
-
-# the installer receipts (may print nothing if none were recorded)
-for p in $(pkgutil --pkgs | grep -i '^org\.python\.'); do sudo pkgutil --forget "$p"; done
+ls /Library/Frameworks/Python.framework/Versions
+ls /Library/Frameworks/PythonT.framework/Versions
 ```
 
-Then `exec zsh` and run `which -a python3` again: nothing in `/usr/local/bin` should remain.
+**Stop here for any version a project still needs.** Removing a version also deletes the packages
+installed into it with `pip`, and breaks every virtual environment made with it. `Current` in the
+list is only a link to one of the versions.
+
+Set the one version to remove, exactly as listed, and look at what belongs to it:
+
+```bash
+PYVER=3.13
+ls -ld /Library/Frameworks/Python{,T}.framework/Versions/"${PYVER:?}" "/Applications/Python ${PYVER:?}"
+ls -l /usr/local/bin | grep -E "/PythonT?\.framework/Versions/${PYVER:?}/"
+pkgutil --pkgs | grep -i "^org\.python\..*-${PYVER:?}\$"
+```
+
+**Expected output:** the version's folder and its folder in `/Applications` (IDLE, Python Launcher),
+its links in `/usr/local/bin`, and its installer receipts. `No such file or directory` is normal for
+a part that was never installed. Every path, link and receipt must name the version you chose; if
+one does not, stop.
+
+Then remove exactly those, in the same terminal. This cannot be undone:
+
+```bash
+sudo rm -rf /Library/Frameworks/Python{,T}.framework/Versions/"${PYVER:?}"
+sudo rm -rf "/Applications/Python ${PYVER:?}"
+for f in /usr/local/bin/*; do
+  case "$(readlink "$f")" in
+    */Library/Frameworks/Python.framework/Versions/"${PYVER:?}"/*|*/Library/Frameworks/PythonT.framework/Versions/"${PYVER:?}"/*) sudo rm "$f" ;;
+  esac
+done
+for p in $(pkgutil --pkgs | grep -i "^org\.python\..*-${PYVER:?}\$"); do sudo pkgutil --forget "$p"; done
+```
+
+**What it does:**
+- Removes that version's folder from both frameworks, its `/Applications` folder, the
+  `/usr/local/bin` links that point into it, and its receipts
+- Leaves the rest of each framework, including a `Current` link that may now point at nothing. Another
+  version keeps working through its own numbered commands, such as `python3.12`; the plain `python3`
+  in `/usr/local/bin` is gone if it belonged to the version you removed
+
+Open a new terminal window and run `which -a python3` again: nothing in `/usr/local/bin` should
+remain, unless you kept another python.org version that provides it.
 
 ### Adding Work-Specific Configuration (Machines You Administer)
 
@@ -1344,13 +1427,18 @@ git config --file ~/.gitconfig.local user.email "work@company.com"
 - `programs.git.includes` in `modules/shell.nix` pulls it in, and neither it nor `home.nix` sets an identity of its own; `git config --show-origin --get user.email` names the file git actually reads the identity from
 - Not tracked by git (stays private to your machine)
 
-Similarly, create `~/.zshrc.local` for work-specific environment variables:
+Similarly, keep work-specific environment variables in `~/.zshrc.local`. Open it in an editor, which
+creates it if it isn't there:
 
 ```bash
-cat > ~/.zshrc.local <<'EOF'
+nano ~/.zshrc.local
+```
+
+Add your lines below anything the file already holds, for example:
+
+```zsh
 export WORK_PROXY="http://proxy.company.local:8080"
 alias workvpn="openvpn --config ~/work.ovpn"
-EOF
 ```
 
 **What it does:**
@@ -1442,7 +1530,7 @@ nix build .#darwinConfigurations.machine.system
 After the first switch, the shell needs the same few things the MacBook gets from elsewhere: `gh`
 from Homebrew at `/opt/homebrew/bin/gh`, a git identity in `~/.gitconfig.local`
 ([Setting the Git Identity](#setting-the-git-identity)), and the one-time `no-mistakes` install from
-README.md, "Agent toolchain". Open a new terminal, or run `exec zsh`, to get the new shell.
+README.md, "Agent toolchain". Open a new terminal window to get the new shell.
 
 ### Step 4: Move to a Newer Revision
 
@@ -1468,15 +1556,17 @@ nix build .#darwinConfigurations.machine.system
 
 ### Command Not Found After Bootstrap
 
-If a newly installed package isn't found:
+If a newly installed package isn't found, or a session variable is missing or still has its old
+value, open a new terminal window and try again there.
 
-```bash
-exec zsh
-```
+**Why not `exec zsh`:** it restarts zsh but keeps the old environment. The files that set `PATH` and
+the session variables run once per session and mark it with an exported flag, so the restarted shell
+sees the flag and skips them. `exec zsh` is enough only for changes to aliases, the prompt and
+`~/.zshrc.local`.
 
-**What it does:**
-- Reloads your shell session
-- Makes newly installed packages available
+If a new window still has the old values, the program that opened it passed on its own old
+environment: quit the terminal app, or the session server that keeps your shells running (tmux, for
+example), and start it again. That ends whatever is running inside it.
 
 ### Want to Check What Will Be Installed First?
 
@@ -1540,8 +1630,9 @@ so confirm it is exported in your shell:
 echo $NODE_EXTRA_CA_CERTS
 ```
 
-**Expected output:** `/etc/ssl/certs/ca-certificates.crt`. If it's empty, run `exec zsh` to pick
-up the current session variables.
+**Expected output:** `/etc/ssl/certs/ca-certificates.crt`. If it's empty, open a new terminal window
+and check again; `exec zsh` does not refresh session variables, as
+[Command Not Found After Bootstrap](#command-not-found-after-bootstrap) explains.
 
 ### `git status` Shows Changes You Never Made
 
@@ -1648,7 +1739,7 @@ git pull
 - `nano ~/.dotfiles/configuration-darwin.nix` - Edit macOS system settings and Homebrew packages
 - `nix search nixpkgs package-name` - Find a package to install
 - `npm view <cli> versions --json` - Check versions before bumping a pin in `npmGlobals`
-- `exec zsh` - Reload shell after changes
+- `exec zsh` - Reload aliases, the prompt and `~/.zshrc.local`; for changed `PATH` or session variables, open a new terminal window
 
 ---
 
